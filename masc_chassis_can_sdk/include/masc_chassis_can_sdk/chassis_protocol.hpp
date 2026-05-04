@@ -1,0 +1,102 @@
+/*
+ * Copyright (C) 2026, MASC Robotics, INC.
+ * @Version: V1.0
+ * @Author: owen (keaa@keaa.net)
+ * @Date: 2026-05-03 21:44:04
+ * @LastEditTime: 2026-05-03 21:51:34
+ * @LastEditors: owen (keaa@keaa.net)
+ * @Description: MASC Chassis CAN V10 protocol constants and pack/parse declarations.
+ */
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+#include "masc_chassis_can_sdk/can_frame.hpp"
+#include "masc_chassis_can_sdk/types.hpp"
+
+namespace masc_chassis_can_sdk::chassis_protocol {
+
+/// motion_control_cmd CAN ID.
+constexpr std::uint16_t kMotionControlCmdId = 0x100;
+/// motion_mode_switch_cmd CAN ID.
+constexpr std::uint16_t kModeSwitchCmdId = 0x110;
+/// fault_clear_cmd CAN ID.
+constexpr std::uint16_t kFaultClearCmdId = 0x120;
+/// servo_zero_calibration_cmd CAN ID.
+constexpr std::uint16_t kServoZeroCalibrationCmdId = 0x170;
+
+/// motion_control_feedback CAN ID.
+constexpr std::uint16_t kMotionFeedbackId = 0x200;
+/// system_info_feedback CAN ID.
+constexpr std::uint16_t kSystemFeedbackId = 0x204;
+/// system_version_feedback CAN ID used by Connect() handshake.
+constexpr std::uint16_t kVersionFeedbackId = 0x205;
+/// bms_basic_feedback CAN ID.
+constexpr std::uint16_t kBmsBasicFeedbackId = 0x206;
+/// bms_fault_feedback CAN ID.
+constexpr std::uint16_t kBmsFaultFeedbackId = 0x207;
+/// motion_mode_feedback CAN ID.
+constexpr std::uint16_t kMotionModeFeedbackId = 0x220;
+
+/// First power_wheel_feedback CAN ID.
+constexpr std::uint16_t kPowerWheelFeedbackBeginId = 0x251;
+/// Last power_wheel_feedback CAN ID.
+constexpr std::uint16_t kPowerWheelFeedbackEndId = 0x258;
+/// First power_wheel_driver_feedback CAN ID.
+constexpr std::uint16_t kPowerWheelDriverFeedbackBeginId = 0x261;
+/// Last power_wheel_driver_feedback CAN ID.
+constexpr std::uint16_t kPowerWheelDriverFeedbackEndId = 0x268;
+/// First servo_feedback CAN ID.
+constexpr std::uint16_t kServoFeedbackBeginId = 0x271;
+/// Last servo_feedback CAN ID.
+constexpr std::uint16_t kServoFeedbackEndId = 0x278;
+/// First servo_driver_feedback CAN ID.
+constexpr std::uint16_t kServoDriverFeedbackBeginId = 0x281;
+/// Last servo_driver_feedback CAN ID.
+constexpr std::uint16_t kServoDriverFeedbackEndId = 0x288;
+
+/// Returns true if can_id belongs to any V10 control or feedback frame known by the SDK.
+bool IsSupportedCanId(std::uint16_t can_id);
+/// Returns true if can_id belongs to a V10 feedback frame known by the SDK.
+bool IsFeedbackCanId(std::uint16_t can_id);
+/// Returns true if can_id belongs to a V10 control frame known by the SDK.
+bool IsControlCanId(std::uint16_t can_id);
+
+/// Packs motion_control_cmd (0x100). All reserved bytes are already defined by this full frame.
+CanFrame PackMotionCommand(const MotionCommand &command);
+/// Packs motion_mode_switch_cmd (0x110) and zeros reserved bytes.
+CanFrame PackMotionMode(MotionMode mode);
+/// Packs fault_clear_cmd (0x120) and zeros reserved bytes.
+CanFrame PackFaultClear(std::uint16_t fault_id);
+/// Packs servo_zero_calibration_cmd (0x170) and zeros reserved bytes.
+CanFrame PackServoZeroCalibration(std::uint16_t servo_id);
+
+/// Parses motion_control_feedback (0x200). Returns nullopt on wrong CAN ID, wrong DLC, or invalid
+/// data.
+std::optional<MotionFeedback> ParseMotionFeedback(const CanFrame &frame);
+/// Parses system_info_feedback (0x204).
+std::optional<SystemFeedback> ParseSystemFeedback(const CanFrame &frame);
+/// Parses system_version_feedback (0x205).
+std::optional<VersionInfo> ParseVersionInfo(const CanFrame &frame);
+/// Parses bms_basic_feedback (0x206).
+std::optional<BmsBasicFeedback> ParseBmsBasicFeedback(const CanFrame &frame);
+/// Parses bms_fault_feedback (0x207).
+std::optional<BmsFaultFeedback> ParseBmsFaultFeedback(const CanFrame &frame);
+/// Parses motion_mode_feedback (0x220).
+std::optional<MotionModeFeedback> ParseMotionModeFeedback(const CanFrame &frame);
+/// Parses power_wheel_feedback (0x251-0x258) and fills the decoded index.
+std::optional<PowerWheelFeedback> ParsePowerWheelFeedback(const CanFrame &frame);
+/// Parses power_wheel_driver_feedback (0x261-0x268) and fills the decoded index.
+std::optional<PowerWheelDriverFeedback> ParsePowerWheelDriverFeedback(const CanFrame &frame);
+/// Parses servo_feedback (0x271-0x278) and fills the decoded index.
+std::optional<ServoFeedback> ParseServoFeedback(const CanFrame &frame);
+/// Parses servo_driver_feedback (0x281-0x288) and fills the decoded index.
+std::optional<ServoDriverFeedback> ParseServoDriverFeedback(const CanFrame &frame);
+
+/// Converts a CAN ID in [begin_id, end_id] to a zero-based range index.
+std::optional<std::size_t> GetRangeIndex(std::uint16_t can_id, std::uint16_t begin_id,
+                                         std::uint16_t end_id);
+
+}  // namespace masc_chassis_can_sdk::chassis_protocol

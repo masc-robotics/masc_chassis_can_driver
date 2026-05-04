@@ -1,0 +1,9 @@
+# One-shot servo zero calibration request.
+# Maps to servo_zero_calibration_cmd (0x170).
+
+std_msgs/Header header
+
+uint16 servo_id
+---
+bool success
+string message
