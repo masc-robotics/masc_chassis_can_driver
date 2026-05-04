@@ -43,7 +43,7 @@ SDK v0.1 implements frame packing/unpacking for the current V10 protocol frames:
 
 | Group | Protocol frame |
 |---|---|
-| Control | `motion_control_cmd (0x100)`, `motion_mode_switch_cmd (0x110)`, `fault_clear_cmd (0x120)`, `servo_zero_calibration_cmd (0x170)` |
+| Control | `motion_control_cmd (0x100)`, `motion_mode_switch_cmd (0x110)`, `fault_clear_cmd (0x120)`, `servo_calibration_cmd (0x170)` |
 | Motion/Core Feedback | `motion_control_feedback (0x200)`, `system_info_feedback (0x204)`, `system_version_feedback (0x205)`, `motion_mode_feedback (0x220)` |
 | BMS Feedback | `bms_basic_feedback (0x206)`, `bms_fault_feedback (0x207)` |
 | Power Wheel Feedback | `power_wheel_feedback (0x251-0x258)`, `power_wheel_driver_feedback (0x261-0x268)` |
@@ -102,7 +102,7 @@ bool SetMotionCommand(const MotionCommand& command);
 bool SendMotionCommandOnce(const MotionCommand& command);
 bool SendMotionMode(MotionMode mode);
 bool SendFaultClear(uint16_t fault_id);
-bool SendServoZeroCalibration(uint16_t servo_id);
+bool SendCalibrateServo(uint16_t servo_id);
 bool SendRawFrame(const CanFrame& frame);
 
 std::optional<MotionFeedback> GetMotionFeedback() const;

@@ -93,8 +93,8 @@ public:
     bool SendMotionMode(MotionMode mode);
     /// Sends one fault_clear_cmd (0x120). The SDK does not interpret whether clearing succeeded.
     bool SendFaultClear(std::uint16_t fault_id);
-    /// Sends one servo_zero_calibration_cmd (0x170).
-    bool SendServoZeroCalibration(std::uint16_t servo_id);
+    /// Sends one servo_calibration_cmd (0x170) to start automatic servo calibration.
+    bool SendCalibrateServo(std::uint16_t servo_id);
     /// Sends one raw standard CAN frame for diagnostics or protocol bring-up tools.
     ///
     /// The frame must use an 11-bit standard CAN ID and fixed DLC 8. Normal application control

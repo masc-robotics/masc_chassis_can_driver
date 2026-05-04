@@ -24,8 +24,8 @@ constexpr std::uint16_t kMotionControlCmdId = 0x100;
 constexpr std::uint16_t kModeSwitchCmdId = 0x110;
 /// fault_clear_cmd CAN ID.
 constexpr std::uint16_t kFaultClearCmdId = 0x120;
-/// servo_zero_calibration_cmd CAN ID.
-constexpr std::uint16_t kServoZeroCalibrationCmdId = 0x170;
+/// servo_calibration_cmd CAN ID.
+constexpr std::uint16_t kServoCalibrationCmdId = 0x170;
 
 /// motion_control_feedback CAN ID.
 constexpr std::uint16_t kMotionFeedbackId = 0x200;
@@ -70,8 +70,8 @@ CanFrame PackMotionCommand(const MotionCommand &command);
 CanFrame PackMotionMode(MotionMode mode);
 /// Packs fault_clear_cmd (0x120) and zeros reserved bytes.
 CanFrame PackFaultClear(std::uint16_t fault_id);
-/// Packs servo_zero_calibration_cmd (0x170) and zeros reserved bytes.
-CanFrame PackServoZeroCalibration(std::uint16_t servo_id);
+/// Packs servo_calibration_cmd (0x170) and zeros reserved bytes.
+CanFrame PackCalibrateServo(std::uint16_t servo_id);
 
 /// Parses motion_control_feedback (0x200). Returns nullopt on wrong CAN ID, wrong DLC, or invalid
 /// data.

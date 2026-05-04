@@ -33,8 +33,8 @@ enum class MotionMode : std::uint8_t {
     Diagonal = 0x05,
 };
 
-/// Servo zero calibration state reported by servo_feedback (0x271-0x278).
-enum class ServoZeroCalibrationState : std::uint8_t {
+/// Servo automatic calibration state reported by servo_feedback (0x271-0x278).
+enum class ServoCalibrationState : std::uint8_t {
     NotCalibrated = 0x00,
     Calibrating = 0x01,
     Calibrated = 0x02,
@@ -138,7 +138,7 @@ struct PowerWheelDriverFeedback {
 /// m_index is computed as can_id - 0x271.
 struct ServoFeedback {
     std::size_t m_index = 0;
-    ServoZeroCalibrationState m_zero_calibration_state = ServoZeroCalibrationState::NotCalibrated;
+    ServoCalibrationState m_calibration_state = ServoCalibrationState::NotCalibrated;
     double m_servo_angle_deg = 0.0;
     double m_servo_current_a = 0.0;
 };

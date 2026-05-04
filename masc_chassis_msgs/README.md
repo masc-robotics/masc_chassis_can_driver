@@ -12,7 +12,7 @@ frames stay inside the CAN SDK or driver implementation instead of being exposed
 | One-shot services | `SetMotionMode`, `ClearFault`, `CalibrateServo` |
 | Core feedback | `ChassisStatus` |
 | BMS feedback | `BmsStatus` |
-| Indexed feedback | `DriveMotor`, `DriveMotorStatus`, `ServoMotor`, `ServoMotorStatus` |
+| Indexed feedback | `DriveMotor`, `DriveMotorArray`, `DriveMotorStatus`, `DriveMotorStatusArray`, `ServoMotor`, `ServoMotorArray`, `ServoMotorStatus`, `ServoMotorStatusArray` |
 | Communication/debug | `CommStatus`, `CanFrameStats`, `CanFrameStatsArray` |
 
 ## Conventions
@@ -31,5 +31,5 @@ frames stay inside the CAN SDK or driver implementation instead of being exposed
 - Fault fields are raw protocol values until the firmware fault bit definitions are finalized.
 - One-shot commands use ROS services. The service response only reports whether the driver accepted
   and sent the request; protocol ACK/result confirmation should be handled by observing feedback.
-- `CalibrateServo` starts firmware automatic zero calibration. The zero point is found by firmware;
-  the request does not provide or set a zero position value.
+- `CalibrateServo` starts firmware automatic calibration. The request does not provide a calibration
+  value and does not set the current position as the zero point.

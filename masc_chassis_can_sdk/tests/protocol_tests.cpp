@@ -99,7 +99,7 @@ void TestParseServoFeedbackUsesDegree() {
     const auto feedback = chassis_protocol::ParseServoFeedback(frame);
     assert(feedback.has_value());
     assert(feedback->m_index == 0);
-    assert(feedback->m_zero_calibration_state == ServoZeroCalibrationState::Calibrated);
+    assert(feedback->m_calibration_state == ServoCalibrationState::Calibrated);
     assert(Near(feedback->m_servo_angle_deg, 10.0));
     assert(Near(feedback->m_servo_current_a, 12.3));
 }

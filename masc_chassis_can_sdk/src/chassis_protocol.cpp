@@ -91,14 +91,14 @@ CanFrame MakeEmptyFrame(std::uint16_t can_id) {
     return frame;
 }
 
-std::optional<ServoZeroCalibrationState> ParseServoZeroCalibrationState(std::uint8_t raw) {
+std::optional<ServoCalibrationState> ParseServoCalibrationState(std::uint8_t raw) {
     switch (raw) {
         case 0x00:
-            return ServoZeroCalibrationState::NotCalibrated;
+            return ServoCalibrationState::NotCalibrated;
         case 0x01:
-            return ServoZeroCalibrationState::Calibrating;
+            return ServoCalibrationState::Calibrating;
         case 0x02:
-            return ServoZeroCalibrationState::Calibrated;
+            return ServoCalibrationState::Calibrated;
         default:
             return std::nullopt;
     }
@@ -141,7 +141,7 @@ bool IsFeedbackCanId(std::uint16_t can_id) {
 
 bool IsControlCanId(std::uint16_t can_id) {
     return can_id == kMotionControlCmdId || can_id == kModeSwitchCmdId ||
-           can_id == kFaultClearCmdId || can_id == kServoZeroCalibrationCmdId;
+           can_id == kFaultClearCmdId || can_id == kServoCalibrationCmdId;
 }
 
 CanFrame PackMotionCommand(const MotionCommand &command) {
@@ -165,8 +165,8 @@ CanFrame PackFaultClear(std::uint16_t fault_id) {
     return frame;
 }
 
-CanFrame PackServoZeroCalibration(std::uint16_t servo_id) {
-    auto frame = MakeEmptyFrame(kServoZeroCalibrationCmdId);
+CanFrame PackCalibrateServo(std::uint16_t servo_id) {
+    auto frame = MakeEmptyFrame(kServoCalibrationCmdId);
     WriteU16Le(&frame, 0, servo_id);
     return frame;
 }
@@ -297,14 +297,14 @@ std::optional<ServoFeedback> ParseServoFeedback(const CanFrame &frame) {
         return std::nullopt;
     }
 
-    const auto state = ParseServoZeroCalibrationState(frame.m_data[0]);
+    const auto state = ParseServoCalibrationState(frame.m_data[0]);
     if (!state.has_value()) {
         return std::nullopt;
     }
 
     ServoFeedback feedback;
     feedback.m_index = *index;
-    feedback.m_zero_calibration_state = *state;
+    feedback.m_calibration_state = *state;
     feedback.m_servo_angle_deg = static_cast<double>(ReadI16Le(frame, 1)) * kServoAngleScaleDeg;
     feedback.m_servo_current_a = static_cast<double>(ReadI16Le(frame, 3)) * kCurrentScale;
     return feedback;

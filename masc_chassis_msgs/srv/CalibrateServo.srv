@@ -1,8 +1,8 @@
-# Function: Calibrate servo by automatic zero search.
+# Function: Calibrate servo automatically.
 # Srv Name: CalibrateServo
-# Note: This request triggers firmware to find/calibrate the zero point automatically.
-# It does not set a zero position value from the request.
-# Maps to servo_zero_calibration_cmd (0x170).
+# Note: This request triggers firmware automatic calibration.
+# It does not set the current position as the zero point.
+# Maps to servo_calibration_cmd (0x170).
 
 uint16 servo_id
 ---

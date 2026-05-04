@@ -155,8 +155,8 @@ bool ChassisSdk::SendFaultClear(std::uint16_t fault_id) {
     return WriteCanFrame(chassis_protocol::PackFaultClear(fault_id));
 }
 
-bool ChassisSdk::SendServoZeroCalibration(std::uint16_t servo_id) {
-    return WriteCanFrame(chassis_protocol::PackServoZeroCalibration(servo_id));
+bool ChassisSdk::SendCalibrateServo(std::uint16_t servo_id) {
+    return WriteCanFrame(chassis_protocol::PackCalibrateServo(servo_id));
 }
 
 bool ChassisSdk::SendRawFrame(const CanFrame &frame) {

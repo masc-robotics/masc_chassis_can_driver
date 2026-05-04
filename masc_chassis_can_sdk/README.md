@@ -138,7 +138,7 @@ int main() {
 | `SendMotionCommandOnce(command)` | 立即发送一次 `motion_control_cmd (0x100)`，主要给测试/工具使用 |
 | `SendMotionMode(mode)` | 发送 `motion_mode_switch_cmd (0x110)`，SDK 不等待模式反馈确认 |
 | `SendFaultClear(fault_id)` | 发送 `fault_clear_cmd (0x120)`，SDK 不解释清除是否成功 |
-| `SendServoZeroCalibration(servo_id)` | 发送 `servo_zero_calibration_cmd (0x170)` |
+| `SendCalibrateServo(servo_id)` | 发送 `servo_calibration_cmd (0x170)`，触发舵机自动标定 |
 | `SendRawFrame(frame)` | 发送一帧原始 CAN 帧，主要用于诊断、测试工具和协议联调 |
 
 ### 反馈读取

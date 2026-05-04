@@ -12,7 +12,7 @@
 | 一次性控制服务 | `SetMotionMode`, `ClearFault`, `CalibrateServo` |
 | 底盘核心反馈 | `ChassisStatus` |
 | BMS 反馈 | `BmsStatus` |
-| 电机反馈 | `DriveMotor`, `DriveMotorStatus`, `ServoMotor`, `ServoMotorStatus` |
+| 电机反馈 | `DriveMotor`, `DriveMotorArray`, `DriveMotorStatus`, `DriveMotorStatusArray`, `ServoMotor`, `ServoMotorArray`, `ServoMotorStatus`, `ServoMotorStatusArray` |
 | 通讯/调试 | `CommStatus`, `CanFrameStats`, `CanFrameStatsArray` |
 
 ## 接口约定
@@ -30,8 +30,7 @@
 - 故障字段在固件故障 bit 定义最终确认前，均按协议原始值发布。
 - 一次性控制命令使用 ROS service。service response 只表示驱动是否接收并发送请求；
   协议执行结果或 ACK 确认应通过反馈消息观察。
-- `CalibrateServo` 触发固件自动零点标定流程。零点由固件自动查找，请求里不传入、
-  也不设置某个零点位置值。
+- `CalibrateServo` 触发固件自动标定流程。请求里不传入标定值，也不会把当前角度设置为零点。
 
 ## 推荐发布方式
 
@@ -41,10 +40,10 @@
 |---|---|---|
 | `/chassis_status` | `ChassisStatus` | 底盘运行状态 |
 | `/bms_status` | `BmsStatus` | 电池/BMS 状态 |
-| `/drive_motors` | `DriveMotor[]` 或自定义数组消息 | 驱动电机实时反馈 |
-| `/drive_motor_status` | `DriveMotorStatus[]` 或自定义数组消息 | 驱动电机温度和故障 |
-| `/servo_motors` | `ServoMotor[]` 或自定义数组消息 | 舵机实时反馈 |
-| `/servo_motor_status` | `ServoMotorStatus[]` 或自定义数组消息 | 舵机电机温度和故障 |
+| `/drive_motors` | `DriveMotorArray` | 驱动电机实时反馈 |
+| `/drive_motor_status` | `DriveMotorStatusArray` | 驱动电机温度和故障 |
+| `/servo_motors` | `ServoMotorArray` | 舵机实时反馈 |
+| `/servo_motor_status` | `ServoMotorStatusArray` | 舵机电机温度和故障 |
 | `/comm_status` | `CommStatus` | CAN 通讯状态 |
 | `/can_frame_stats` | `CanFrameStatsArray` | 各 CAN ID 接收和解析统计 |
 

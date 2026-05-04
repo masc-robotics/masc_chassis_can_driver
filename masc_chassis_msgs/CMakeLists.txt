@@ -12,9 +12,13 @@ set(MASC_CHASSIS_MSG_FILES
   "ChassisStatus.msg"
   "CommStatus.msg"
   "DriveMotor.msg"
+  "DriveMotorArray.msg"
   "DriveMotorStatus.msg"
+  "DriveMotorStatusArray.msg"
   "ServoMotor.msg"
+  "ServoMotorArray.msg"
   "ServoMotorStatus.msg"
+  "ServoMotorStatusArray.msg"
 )
 
 set(MASC_CHASSIS_MSG_FILES_ROS2
@@ -24,9 +28,13 @@ set(MASC_CHASSIS_MSG_FILES_ROS2
   "msg/ChassisStatus.msg"
   "msg/CommStatus.msg"
   "msg/DriveMotor.msg"
+  "msg/DriveMotorArray.msg"
   "msg/DriveMotorStatus.msg"
+  "msg/DriveMotorStatusArray.msg"
   "msg/ServoMotor.msg"
+  "msg/ServoMotorArray.msg"
   "msg/ServoMotorStatus.msg"
+  "msg/ServoMotorStatusArray.msg"
 )
 
 set(MASC_CHASSIS_SRV_FILES
