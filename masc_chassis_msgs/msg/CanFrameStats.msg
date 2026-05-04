@@ -9,5 +9,4 @@ uint64 parse_error_count              # 单位：帧，解析失败次数
 uint64 drop_count                     # 单位：帧，丢弃次数
 float64 frequency                     # 单位：Hz，接收频率
 
-bool has_last_rx_time                 # 单位：无，是否记录最后接收时间
-builtin_interfaces/Time last_rx_time  # 单位：无，最后接收时间
+uint64 last_rx_age_ms                 # 单位：ms，距离最后一次收到该 CAN ID 的时间；rx_count 为 0 时填 0

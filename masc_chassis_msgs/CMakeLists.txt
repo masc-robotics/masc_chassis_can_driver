@@ -5,12 +5,19 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-find_package(ament_cmake REQUIRED)
-find_package(rosidl_default_generators REQUIRED)
-find_package(builtin_interfaces REQUIRED)
-find_package(std_msgs REQUIRED)
+set(MASC_CHASSIS_MSG_FILES
+  "BmsStatus.msg"
+  "CanFrameStats.msg"
+  "CanFrameStatsArray.msg"
+  "ChassisStatus.msg"
+  "CommStatus.msg"
+  "DriveMotor.msg"
+  "DriveMotorStatus.msg"
+  "ServoMotor.msg"
+  "ServoMotorStatus.msg"
+)
 
-set(msg_files
+set(MASC_CHASSIS_MSG_FILES_ROS2
   "msg/BmsStatus.msg"
   "msg/CanFrameStats.msg"
   "msg/CanFrameStatsArray.msg"
@@ -22,20 +29,47 @@ set(msg_files
   "msg/ServoMotorStatus.msg"
 )
 
-set(srv_files
+set(MASC_CHASSIS_SRV_FILES
+  "ClearFault.srv"
+  "CalibrateServo.srv"
+  "SetMotionMode.srv"
+)
+
+set(MASC_CHASSIS_SRV_FILES_ROS2
   "srv/ClearFault.srv"
   "srv/CalibrateServo.srv"
   "srv/SetMotionMode.srv"
 )
 
-rosidl_generate_interfaces(${PROJECT_NAME}
-  ${msg_files}
-  ${srv_files}
-  DEPENDENCIES
-    builtin_interfaces
+if(DEFINED ENV{ROS_VERSION} AND "$ENV{ROS_VERSION}" STREQUAL "1")
+  find_package(catkin REQUIRED COMPONENTS
+    message_generation
     std_msgs
-  ADD_LINTER_TESTS
-)
+  )
 
-ament_export_dependencies(rosidl_default_runtime)
-ament_package()
+  add_message_files(FILES ${MASC_CHASSIS_MSG_FILES})
+  add_service_files(FILES ${MASC_CHASSIS_SRV_FILES})
+
+  generate_messages(DEPENDENCIES std_msgs)
+
+  catkin_package(
+    CATKIN_DEPENDS
+      message_runtime
+      std_msgs
+  )
+else()
+  find_package(ament_cmake REQUIRED)
+  find_package(rosidl_default_generators REQUIRED)
+  find_package(std_msgs REQUIRED)
+
+  rosidl_generate_interfaces(${PROJECT_NAME}
+    ${MASC_CHASSIS_MSG_FILES_ROS2}
+    ${MASC_CHASSIS_SRV_FILES_ROS2}
+    DEPENDENCIES
+      std_msgs
+    ADD_LINTER_TESTS
+  )
+
+  ament_export_dependencies(rosidl_default_runtime)
+  ament_package()
+endif()
