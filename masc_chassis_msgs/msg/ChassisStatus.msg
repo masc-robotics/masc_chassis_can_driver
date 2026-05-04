@@ -25,3 +25,4 @@ uint8 current_motion_mode      # 单位：无，当前底盘运动模式，见 M
 bool motion_mode_switching     # 单位：无，是否处于运动模式切换中
 uint32 raw_chassis_state       # 单位：无，底盘状态 bitfield 原始值
 uint32 chassis_fault           # 单位：无，底盘故障码 bitfield/raw code
+bool   charging_station_docked # Charging station docked

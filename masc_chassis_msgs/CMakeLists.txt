@@ -23,8 +23,8 @@ set(msg_files
 )
 
 set(srv_files
-  "srv/CalibrateServoZero.srv"
   "srv/ClearFault.srv"
+  "srv/CalibrateServo.srv"
   "srv/SetMotionMode.srv"
 )
 

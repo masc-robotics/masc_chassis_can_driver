@@ -9,7 +9,7 @@
 
 | 分组 | 接口 |
 |---|---|
-| 一次性控制服务 | `SetMotionMode`, `ClearFault`, `CalibrateServoZero` |
+| 一次性控制服务 | `SetMotionMode`, `ClearFault`, `CalibrateServo` |
 | 底盘核心反馈 | `ChassisStatus` |
 | BMS 反馈 | `BmsStatus` |
 | 电机反馈 | `DriveMotor`, `DriveMotorStatus`, `ServoMotor`, `ServoMotorStatus` |
@@ -30,6 +30,8 @@
 - 故障字段在固件故障 bit 定义最终确认前，均按协议原始值发布。
 - 一次性控制命令使用 ROS service。service response 只表示驱动是否接收并发送请求；
   协议执行结果或 ACK 确认应通过反馈消息观察。
+- `CalibrateServo` 触发固件自动零点标定流程。零点由固件自动查找，请求里不传入、
+  也不设置某个零点位置值。
 
 ## 推荐发布方式
 

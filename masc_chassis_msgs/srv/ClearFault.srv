@@ -1,7 +1,6 @@
-# One-shot fault clear request.
+# Function: One-shot fault clear request.
+# Srv Name: ClearFault
 # Maps to fault_clear_cmd (0x120).
-
-std_msgs/Header header
 
 uint16 fault_id
 ---
