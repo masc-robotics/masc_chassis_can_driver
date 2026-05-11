@@ -12,10 +12,10 @@
       period_ms: 20
       timeout_ms: 100
       stamped_control: false
-      max_linear_x: 0.3
-      max_linear_y: 0.3
-      max_angular_z: 0.35
-      max_steering_angle: 0.6
+      max_linear_x: 1.5
+      max_linear_y: 1.0
+      max_angular_z: 2.0
+      max_steering_angle: 2.0
 
     odom:
       frame_id: odom

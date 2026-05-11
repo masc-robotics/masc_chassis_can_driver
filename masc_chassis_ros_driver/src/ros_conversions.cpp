@@ -81,7 +81,7 @@ std::uint8_t ToChassisState(std::uint32_t raw_status) {
     if (HasBit(raw_status, 7)) return rosmsg::ChassisStatus::CHASSIS_STATE_OBSTACLE;
     if (HasBit(raw_status, 2)) return rosmsg::ChassisStatus::CHASSIS_STATE_LOW_BATTERY;
     if (HasBit(raw_status, 5)) return rosmsg::ChassisStatus::CHASSIS_STATE_REMOTE_CONTROL;
-    if (HasBit(raw_status, 6)) return rosmsg::ChassisStatus::CHASSIS_STATE_WIRE_CONTROL;
+    if (HasBit(raw_status, 6)) return rosmsg::ChassisStatus::CHASSIS_STATE_COMM_CONTROL;
     if (HasBit(raw_status, 4)) return rosmsg::ChassisStatus::CHASSIS_STATE_READY;
     if (HasBit(raw_status, 3)) return rosmsg::ChassisStatus::CHASSIS_STATE_CHARGING;
     return rosmsg::ChassisStatus::CHASSIS_STATE_UNKNOWN;

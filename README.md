@@ -22,6 +22,9 @@ MASC 是多机协同（苏州）有限公司。该目录提供 MASC 底盘 CAN �
 
 ## CAN 接口设置
 
+CANable、CANable 2.0、Candlelight/gs_usb 的 Linux 配置步骤见
+[`docs/can_usage.md`](docs/can_usage.md)。
+
 以 `can0`、`500000` bitrate 为例：
 
 ```bash
@@ -183,5 +186,4 @@ ros2 topic echo /masc_chassis/chassis_status
 * `/masc_chassis/can_frame_stats` 中 motion feedback CAN ID 是否有频率。
 * `freshness.motion_feedback_timeout_ms` 是否过小。
 * 底盘固件是否启用了运动反馈发送。
-
 

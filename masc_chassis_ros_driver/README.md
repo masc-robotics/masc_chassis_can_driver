@@ -159,10 +159,10 @@ ROS2 参数文件使用：
 | `command.period_ms` | `20` | 运动命令发送周期 |
 | `command.timeout_ms` | `100` | `cmd_vel` 超时时间 |
 | `command.stamped_control` | `false` | `false` 订阅 `geometry_msgs/Twist`，`true` 订阅 `geometry_msgs/TwistStamped` |
-| `command.max_linear_x` | `0.3` | x 方向速度限幅，单位 `m/s` |
-| `command.max_linear_y` | `0.3` | y 方向速度限幅，单位 `m/s` |
-| `command.max_angular_z` | `0.35` | z 轴角速度限幅，单位 `rad/s` |
-| `command.max_steering_angle` | `0.6` | 预留转向角限幅，单位 `rad` |
+| `command.max_linear_x` | `1.5` | x 方向速度限幅，单位 `m/s` |
+| `command.max_linear_y` | `1.0` | y 方向速度限幅，单位 `m/s` |
+| `command.max_angular_z` | `2.0` | z 轴角速度限幅，单位 `rad/s` |
+| `command.max_steering_angle` | `2.0` | 预留转向角限幅，单位 `rad` |
 
 ### 里程计参数
 

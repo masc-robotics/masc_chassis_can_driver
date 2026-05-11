@@ -120,13 +120,13 @@ void ChassisRosDriverNode::LoadParameters() {
     m_stamped_control = DeclareParameter(this, "command.stamped_control", false);
     m_command_filter_config.m_timeout_ms = m_can_config.m_motion_command_timeout_ms;
     m_command_filter_config.m_max_linear_x =
-        DeclareParameter(this, "command.max_linear_x", 0.3);
+        DeclareParameter(this, "command.max_linear_x", 1.5);
     m_command_filter_config.m_max_linear_y =
-        DeclareParameter(this, "command.max_linear_y", 0.3);
+        DeclareParameter(this, "command.max_linear_y", 1.0);
     m_command_filter_config.m_max_angular_z =
-        DeclareParameter(this, "command.max_angular_z", 0.35);
+        DeclareParameter(this, "command.max_angular_z", 2.0);
     m_command_filter_config.m_max_steering_angle =
-        DeclareParameter(this, "command.max_steering_angle", 0.6);
+        DeclareParameter(this, "command.max_steering_angle", 2.0);
 
     m_odom_config.m_odom_frame_id =
         DeclareParameter(this, "odom.frame_id", std::string("odom"));

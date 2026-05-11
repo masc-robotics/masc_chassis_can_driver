@@ -11,10 +11,10 @@
 namespace masc_chassis_ros_driver {
 
 struct CommandFilterConfig {
-    double m_max_linear_x = 0.3;
-    double m_max_linear_y = 0.3;
-    double m_max_angular_z = 0.35;
-    double m_max_steering_angle = 0.6;
+    double m_max_linear_x = 1.5;
+    double m_max_linear_y = 1.0;
+    double m_max_angular_z = 2.0;
+    double m_max_steering_angle = 2.0;
     int m_timeout_ms = 100;
 };
 
