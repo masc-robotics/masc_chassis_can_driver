@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026, MASC Robotics, INC.
+ * Copyright (C) 2026, MASC.
  * @Version: V1.0
  * @Author: owen (keaa@keaa.net)
  * @Date: 2026-05-03 21:44:04
@@ -57,20 +57,40 @@ constexpr std::uint16_t kServoDriverFeedbackBeginId = 0x281;
 /// Last servo_driver_feedback CAN ID.
 constexpr std::uint16_t kServoDriverFeedbackEndId = 0x288;
 
+/// DLC values from the MASC Chassis CAN V10 source protocol.
+constexpr std::uint8_t kMotionControlCmdDlc = 0x08;
+constexpr std::uint8_t kModeSwitchCmdDlc = 0x01;
+constexpr std::uint8_t kFaultClearCmdDlc = 0x02;
+constexpr std::uint8_t kServoCalibrationCmdDlc = 0x02;
+constexpr std::uint8_t kMotionFeedbackDlc = 0x08;
+constexpr std::uint8_t kSystemFeedbackDlc = 0x08;
+constexpr std::uint8_t kVersionFeedbackDlc = 0x08;
+constexpr std::uint8_t kBmsBasicFeedbackDlc = 0x08;
+constexpr std::uint8_t kBmsFaultFeedbackDlc = 0x08;
+constexpr std::uint8_t kMotionModeFeedbackDlc = 0x02;
+constexpr std::uint8_t kPowerWheelFeedbackDlc = 0x08;
+constexpr std::uint8_t kPowerWheelDriverFeedbackDlc = 0x08;
+constexpr std::uint8_t kServoFeedbackDlc = 0x05;
+constexpr std::uint8_t kServoDriverFeedbackDlc = 0x08;
+
 /// Returns true if can_id belongs to any V10 control or feedback frame known by the SDK.
 bool IsSupportedCanId(std::uint16_t can_id);
 /// Returns true if can_id belongs to a V10 feedback frame known by the SDK.
 bool IsFeedbackCanId(std::uint16_t can_id);
 /// Returns true if can_id belongs to a V10 control frame known by the SDK.
 bool IsControlCanId(std::uint16_t can_id);
+/// Returns the source protocol DLC for a supported CAN ID.
+std::optional<std::uint8_t> GetExpectedDlc(std::uint16_t can_id);
+/// Returns true when the frame uses the source protocol DLC for its CAN ID.
+bool HasExpectedDlc(const CanFrame &frame);
 
-/// Packs motion_control_cmd (0x100). All reserved bytes are already defined by this full frame.
+/// Packs motion_control_cmd (0x100).
 CanFrame PackMotionCommand(const MotionCommand &command);
-/// Packs motion_mode_switch_cmd (0x110) and zeros reserved bytes.
+/// Packs motion_mode_switch_cmd (0x110).
 CanFrame PackMotionMode(MotionMode mode);
-/// Packs fault_clear_cmd (0x120) and zeros reserved bytes.
+/// Packs fault_clear_cmd (0x120).
 CanFrame PackFaultClear(std::uint16_t fault_id);
-/// Packs servo_calibration_cmd (0x170) and zeros reserved bytes.
+/// Packs servo_calibration_cmd (0x170).
 CanFrame PackCalibrateServo(std::uint16_t servo_id);
 
 /// Parses motion_control_feedback (0x200). Returns nullopt on wrong CAN ID, wrong DLC, or invalid

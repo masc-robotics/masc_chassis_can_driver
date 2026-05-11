@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026, MASC Robotics, INC.
+ * Copyright (C) 2026, MASC.
  * @Version: V1.0
  * @Author: owen (keaa@keaa.net)
  * @Date: 2026-05-03 21:45:24

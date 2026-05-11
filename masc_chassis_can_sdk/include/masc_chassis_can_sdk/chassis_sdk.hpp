@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026, MASC Robotics, INC.
+ * Copyright (C) 2026, MASC.
  * @Version: V1.0
  * @Author: owen (keaa@keaa.net)
  * @Date: 2026-05-03 21:44:04
@@ -97,8 +97,8 @@ public:
     bool SendCalibrateServo(std::uint16_t servo_id);
     /// Sends one raw standard CAN frame for diagnostics or protocol bring-up tools.
     ///
-    /// The frame must use an 11-bit standard CAN ID and fixed DLC 8. Normal application control
-    /// should prefer the typed command APIs above.
+    /// The frame must use an 11-bit standard CAN ID and a classic CAN DLC in [0, 8]. Normal
+    /// application control should prefer the typed command APIs above.
     bool SendRawFrame(const CanFrame &frame);
 
     /// Returns cached system_version_feedback (0x205) information, if received.
@@ -149,8 +149,8 @@ public:
     /// Registers or replaces the raw-frame callback.
     ///
     /// This callback is intended for diagnostics and future protocol extension. It is invoked when
-    /// the SDK receives an unsupported CAN ID, invalid V10 DLC, or a supported frame that fails
-    /// parser validation.
+    /// the SDK receives an unsupported CAN ID, unexpected protocol DLC, or a supported frame that
+    /// fails parser validation.
     void SetRawFrameCallback(RawFrameCallback callback);
     /// Registers or replaces the health callback.
     void SetHealthCallback(HealthCallback callback);

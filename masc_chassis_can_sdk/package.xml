@@ -4,12 +4,14 @@
   <name>masc_chassis_can_sdk</name>
   <version>0.1.0</version>
   <description>Pure C++ SDK for MASC chassis CAN protocol and SocketCAN transport.</description>
-  <maintainer email="keaa@keaa.net">MASC Robotics</maintainer>
+  <maintainer email="keaa@keaa.net">MASC</maintainer>
   <license>GPL-2.0</license>
 
-  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend condition="$ROS_VERSION == 1">catkin</buildtool_depend>
+  <buildtool_depend condition="$ROS_VERSION == 2">ament_cmake</buildtool_depend>
 
   <export>
-    <build_type>ament_cmake</build_type>
+    <build_type condition="$ROS_VERSION == 1">catkin</build_type>
+    <build_type condition="$ROS_VERSION == 2">ament_cmake</build_type>
   </export>
 </package>

@@ -1,5 +1,7 @@
 # MASC Chassis CAN SDK
 
+MASC 是多机协同（苏州）有限公司的英文名。
+
 MASC Chassis CAN SDK 是 MASC Chassis CAN V10 的 C++ SDK。当前版本提供协议编解码、
 Linux SocketCAN 通讯、解析后数据缓存、反馈回调和健康信息。
 
@@ -11,8 +13,9 @@ transport 已打开，并且已收到协议版本匹配的 `system_version_feedb
 | 项目 | 状态 |
 |---|---|
 | 协议版本 | MASC Chassis CAN V10 |
-| CAN 类型 | CAN 2.0A standard frame，11-bit ID，固定 DLC 8 |
+| CAN 类型 | CAN 2.0A standard frame，11-bit ID，DLC 按 CAN ID 定义 |
 | 字节序 | Little-Endian |
+| 单位边界 | SDK 对外使用 `rad/s`；CAN payload 中 `angular_z` 使用 `deg/s`，协议层自动转换 |
 | Linux | 已实现 SocketCAN 后端 |
 | Windows | 预留接口，当前返回 unsupported，等待具体 USB-CAN 厂商 SDK |
 | ACK | SDK v0.1 不等待 ACK，由上层应用按业务处理 |
@@ -190,12 +193,12 @@ SDK 正常业务接口优先返回解析后的结构体。原始 CAN 帧接口�
 `SendRawFrame(frame)` 会直接发送一帧 CAN 帧。发送前 SDK 会检查：
 
 - CAN ID 必须是 11-bit standard ID。
-- DLC 必须是固定 `8`。
+- DLC 必须符合 classic CAN 范围 `0-8`。
 
 `SetRawFrameCallback(callback)` 会在接收到以下帧时触发：
 
 - 当前 V10 协议未定义的 CAN ID。
-- DLC 不符合固定 `8` 的帧。
+- DLC 不符合该 CAN ID 协议定义的帧。
 - CAN ID 已定义，但当前 parser 校验失败的帧。
 
 这个 callback 不会替代正常 feedback callback。已成功解析的协议反馈仍然只走对应的 typed

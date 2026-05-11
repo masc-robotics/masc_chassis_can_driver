@@ -1,5 +1,7 @@
 # MASC Chassis CAN SDK Design
 
+MASC is the English company name of 多机协同（苏州）有限公司.
+
 ## Scope
 
 This document defines the first SDK implementation boundary for MASC Chassis CAN V10.
@@ -20,10 +22,10 @@ The SDK follows the API documents in:
 | CAN frame type | CAN 2.0A standard frame, 11-bit identifier |
 | CAN FD | Not used |
 | Bitrate | Default `500 kbit/s` |
-| Data length | Fixed 8 Byte payload |
-| Reserved bytes | Effective fields may use fewer than 8 Byte; remaining bytes are reserved and sent as `0x00` |
+| Data length | CAN 2.0A payload up to 8 Byte; actual DLC follows each CAN ID |
+| Reserved bytes | Bytes outside the source DLC are not transmitted and have no SDK semantics |
 | Byte order | Little-Endian |
-| Units | `m/s`, `rad/s`, `rad`, `deg`, `V`, `A`, `degC`; servo angle uses `deg` |
+| Units | SDK public API uses `m/s`, `rad/s`, `rad`, `deg`, `V`, `A`, `degC`; CAN payload `angular_z` uses `deg/s` and is converted at the protocol boundary; servo angle uses `deg` |
 | Application CRC | Not used |
 | Rolling counter | Not used |
 | ACK handling | Not handled by SDK v0.1 |
@@ -49,15 +51,31 @@ SDK v0.1 implements frame packing/unpacking for the current V10 protocol frames:
 | Power Wheel Feedback | `power_wheel_feedback (0x251-0x258)`, `power_wheel_driver_feedback (0x261-0x268)` |
 | Servo Feedback | `servo_feedback (0x271-0x278)`, `servo_driver_feedback (0x281-0x288)` |
 
-All outgoing CAN frames are sent with 8 Byte payload. Unused bytes are filled with zero.
+Typed outgoing CAN frames are sent with the DLC defined by the source protocol.
 
 Incoming frames should be accepted only when:
 
 - CAN ID is supported by the SDK.
-- DLC is 8.
+- DLC matches the source protocol definition for that CAN ID.
 - Field decoding succeeds.
 
-Reserved bytes are stored nowhere and carry no SDK semantics.
+The current source protocol uses these DLC values:
+
+| Protocol frame | DLC |
+|---|---:|
+| `motion_control_cmd (0x100)` | 8 |
+| `motion_mode_switch_cmd (0x110)` | 1 |
+| `fault_clear_cmd (0x120)` | 2 |
+| `servo_calibration_cmd (0x170)` | 2 |
+| `motion_control_feedback (0x200)` | 8 |
+| `system_info_feedback (0x204)` | 8 |
+| `system_version_feedback (0x205)` | 8 |
+| `bms_basic_feedback (0x206)`, `bms_fault_feedback (0x207)` | 8 |
+| `motion_mode_feedback (0x220)` | 2 |
+| `power_wheel_feedback (0x251-0x258)` | 8 |
+| `power_wheel_driver_feedback (0x261-0x268)` | 8 |
+| `servo_feedback (0x271-0x278)` | 5 |
+| `servo_driver_feedback (0x281-0x288)` | 8 |
 
 ## Parser Reuse
 
@@ -290,7 +308,7 @@ SDK v0.1 provides `SendRawFrame()` for test tools and protocol bring-up.
 Rules:
 
 - Only standard 11-bit CAN IDs are accepted.
-- DLC must be 8.
+- DLC must fit classic CAN: 0-8.
 - The API does not perform typed command validation or ACK waiting.
 - Normal application control should use typed command APIs.
 

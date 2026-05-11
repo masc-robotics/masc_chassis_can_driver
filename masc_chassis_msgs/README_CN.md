@@ -1,5 +1,7 @@
 # MASC 底盘 ROS 2 接口
 
+MASC 是多机协同（苏州）有限公司的英文名。
+
 `masc_chassis_msgs` 定义 MASC 底盘 CAN 驱动使用的 ROS 2 消息和服务接口。
 
 这些接口面向上层 ROS 驱动输出。运动控制命令、运动反馈和原始 CAN 帧保留在 CAN SDK
@@ -17,7 +19,7 @@
 
 ## 接口约定
 
-- 解析后的数据使用协议物理单位：`m`, `m/s`, `rad`, `rad/s`, `deg`, `V`, `A`, `degC`。
+- ROS 发布的数据使用驱动对外单位：`m`, `m/s`, `rad`, `rad/s`, `V`, `A`, `degC`。
 - `ServoMotor.angle` 使用弧度 `rad` 发布。CAN SDK 可以按固件/docx 中
   `servo_feedback (0x271-0x278)` 的 degree 单位解析，上层 ROS 驱动发布前转换为 rad。
 - `BmsStatus` 是统一的电源系统接口。CAN 协议填充当前可获得的电池字段；缺失字段保持默认值，

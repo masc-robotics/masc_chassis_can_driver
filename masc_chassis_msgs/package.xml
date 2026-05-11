@@ -4,7 +4,7 @@
   <name>masc_chassis_msgs</name>
   <version>0.1.0</version>
   <description>ROS 1 / ROS 2 interfaces for MASC chassis CAN driver.</description>
-  <maintainer email="keaa@keaa.net">MASC Robotics</maintainer>
+  <maintainer email="keaa@keaa.net">MASC</maintainer>
   <license>GPL-2.0</license>
 
   <buildtool_depend condition="$ROS_VERSION == 1">catkin</buildtool_depend>

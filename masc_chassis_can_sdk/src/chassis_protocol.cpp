@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026, MASC Robotics, INC.
+ * Copyright (C) 2026, MASC.
  * @Version: V1.0
  * @Author: owen (keaa@keaa.net)
  * @Date: 2026-05-03 21:44:04
@@ -17,16 +17,19 @@ namespace masc_chassis_can_sdk::chassis_protocol {
 namespace {
 
 constexpr double kVelocityScale = 0.001;
-constexpr double kAngularVelocityScale = 0.001;
+constexpr double kAngularVelocityScaleDegps = 0.01;
 constexpr double kSteeringAngleScale = 0.0001;
 constexpr double kServoAngleScaleDeg = 0.01;
 constexpr double kVoltageScale = 0.1;
 constexpr double kCurrentScale = 0.1;
 constexpr double kTemperatureScale = 0.1;
 constexpr double kPositionScale = 0.001;
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kRadToDeg = 180.0 / kPi;
+constexpr double kDegToRad = kPi / 180.0;
 
 bool HasExpectedHeader(const CanFrame &frame, std::uint16_t expected_id) {
-    return frame.m_id == expected_id && HasValidV10Dlc(frame);
+    return frame.m_id == expected_id && HasExpectedDlc(frame);
 }
 
 bool IsInRange(std::uint16_t can_id, std::uint16_t begin_id, std::uint16_t end_id) {
@@ -86,7 +89,7 @@ std::int16_t ToScaledI16(double value, double scale) {
 CanFrame MakeEmptyFrame(std::uint16_t can_id) {
     CanFrame frame;
     frame.m_id = can_id;
-    frame.m_dlc = kCanDlc;
+    frame.m_dlc = GetExpectedDlc(can_id).value_or(kMaxCanDlc);
     frame.m_data.fill(0);
     return frame;
 }
@@ -144,11 +147,59 @@ bool IsControlCanId(std::uint16_t can_id) {
            can_id == kFaultClearCmdId || can_id == kServoCalibrationCmdId;
 }
 
+std::optional<std::uint8_t> GetExpectedDlc(std::uint16_t can_id) {
+    switch (can_id) {
+        case kMotionControlCmdId:
+            return kMotionControlCmdDlc;
+        case kModeSwitchCmdId:
+            return kModeSwitchCmdDlc;
+        case kFaultClearCmdId:
+            return kFaultClearCmdDlc;
+        case kServoCalibrationCmdId:
+            return kServoCalibrationCmdDlc;
+        case kMotionFeedbackId:
+            return kMotionFeedbackDlc;
+        case kSystemFeedbackId:
+            return kSystemFeedbackDlc;
+        case kVersionFeedbackId:
+            return kVersionFeedbackDlc;
+        case kBmsBasicFeedbackId:
+            return kBmsBasicFeedbackDlc;
+        case kBmsFaultFeedbackId:
+            return kBmsFaultFeedbackDlc;
+        case kMotionModeFeedbackId:
+            return kMotionModeFeedbackDlc;
+        default:
+            break;
+    }
+
+    if (IsInRange(can_id, kPowerWheelFeedbackBeginId, kPowerWheelFeedbackEndId)) {
+        return kPowerWheelFeedbackDlc;
+    }
+    if (IsInRange(can_id, kPowerWheelDriverFeedbackBeginId, kPowerWheelDriverFeedbackEndId)) {
+        return kPowerWheelDriverFeedbackDlc;
+    }
+    if (IsInRange(can_id, kServoFeedbackBeginId, kServoFeedbackEndId)) {
+        return kServoFeedbackDlc;
+    }
+    if (IsInRange(can_id, kServoDriverFeedbackBeginId, kServoDriverFeedbackEndId)) {
+        return kServoDriverFeedbackDlc;
+    }
+    return std::nullopt;
+}
+
+bool HasExpectedDlc(const CanFrame &frame) {
+    const auto expected_dlc = GetExpectedDlc(frame.m_id);
+    return expected_dlc.has_value() && frame.m_dlc == *expected_dlc;
+}
+
 CanFrame PackMotionCommand(const MotionCommand &command) {
     auto frame = MakeEmptyFrame(kMotionControlCmdId);
     WriteI16Le(&frame, 0, ToScaledI16(command.m_target_linear_x_mps, kVelocityScale));
     WriteI16Le(&frame, 2, ToScaledI16(command.m_target_linear_y_mps, kVelocityScale));
-    WriteI16Le(&frame, 4, ToScaledI16(command.m_target_angular_z_radps, kAngularVelocityScale));
+    WriteI16Le(&frame, 4,
+               ToScaledI16(command.m_target_angular_z_radps * kRadToDeg,
+                           kAngularVelocityScaleDegps));
     WriteI16Le(&frame, 6, ToScaledI16(command.m_target_steering_angle_rad, kSteeringAngleScale));
     return frame;
 }
@@ -180,7 +231,7 @@ std::optional<MotionFeedback> ParseMotionFeedback(const CanFrame &frame) {
     feedback.m_current_linear_x_mps = static_cast<double>(ReadI16Le(frame, 0)) * kVelocityScale;
     feedback.m_current_linear_y_mps = static_cast<double>(ReadI16Le(frame, 2)) * kVelocityScale;
     feedback.m_current_angular_z_radps =
-        static_cast<double>(ReadI16Le(frame, 4)) * kAngularVelocityScale;
+        static_cast<double>(ReadI16Le(frame, 4)) * kAngularVelocityScaleDegps * kDegToRad;
     feedback.m_current_steering_angle_rad =
         static_cast<double>(ReadI16Le(frame, 6)) * kSteeringAngleScale;
     return feedback;
@@ -262,7 +313,7 @@ std::optional<MotionModeFeedback> ParseMotionModeFeedback(const CanFrame &frame)
 std::optional<PowerWheelFeedback> ParsePowerWheelFeedback(const CanFrame &frame) {
     const auto index =
         GetRangeIndex(frame.m_id, kPowerWheelFeedbackBeginId, kPowerWheelFeedbackEndId);
-    if (!index.has_value() || !HasValidV10Dlc(frame)) {
+    if (!index.has_value() || !HasExpectedDlc(frame)) {
         return std::nullopt;
     }
 
@@ -277,7 +328,7 @@ std::optional<PowerWheelFeedback> ParsePowerWheelFeedback(const CanFrame &frame)
 std::optional<PowerWheelDriverFeedback> ParsePowerWheelDriverFeedback(const CanFrame &frame) {
     const auto index = GetRangeIndex(frame.m_id, kPowerWheelDriverFeedbackBeginId,
                                      kPowerWheelDriverFeedbackEndId);
-    if (!index.has_value() || !HasValidV10Dlc(frame)) {
+    if (!index.has_value() || !HasExpectedDlc(frame)) {
         return std::nullopt;
     }
 
@@ -293,7 +344,7 @@ std::optional<PowerWheelDriverFeedback> ParsePowerWheelDriverFeedback(const CanF
 
 std::optional<ServoFeedback> ParseServoFeedback(const CanFrame &frame) {
     const auto index = GetRangeIndex(frame.m_id, kServoFeedbackBeginId, kServoFeedbackEndId);
-    if (!index.has_value() || !HasValidV10Dlc(frame)) {
+    if (!index.has_value() || !HasExpectedDlc(frame)) {
         return std::nullopt;
     }
 
@@ -313,7 +364,7 @@ std::optional<ServoFeedback> ParseServoFeedback(const CanFrame &frame) {
 std::optional<ServoDriverFeedback> ParseServoDriverFeedback(const CanFrame &frame) {
     const auto index =
         GetRangeIndex(frame.m_id, kServoDriverFeedbackBeginId, kServoDriverFeedbackEndId);
-    if (!index.has_value() || !HasValidV10Dlc(frame)) {
+    if (!index.has_value() || !HasExpectedDlc(frame)) {
         return std::nullopt;
     }
 

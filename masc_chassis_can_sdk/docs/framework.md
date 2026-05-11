@@ -1,12 +1,14 @@
 # MASC Chassis CAN SDK Framework
 
+MASC is the English company name of 多机协同（苏州）有限公司.
+
 ## Current Layers
 
 SDK v0.1 is split into four layers:
 
 | Layer | Responsibility | Current files |
 |---|---|---|
-| CAN frame model | Minimal 11-bit CAN frame container with fixed 8 Byte payload | `include/masc_chassis_can_sdk/can_frame.hpp` |
+| CAN frame model | Minimal 11-bit CAN frame container with up to 8 Byte payload | `include/masc_chassis_can_sdk/can_frame.hpp` |
 | Data model | Decoded protocol structs and health structs | `include/masc_chassis_can_sdk/types.hpp` |
 | Chassis protocol codec | Little-Endian pack/unpack for each V10 CAN ID | `include/masc_chassis_can_sdk/chassis_protocol.hpp`, `src/chassis_protocol.cpp` |
 | Runtime SDK | SocketCAN, receive loop, cache, callbacks, `motion_control_cmd (0x100)` watchdog | `include/masc_chassis_can_sdk/chassis_sdk.hpp`, `src/chassis_sdk.cpp` |

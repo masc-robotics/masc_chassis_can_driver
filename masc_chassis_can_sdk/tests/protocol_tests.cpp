@@ -9,7 +9,7 @@ namespace {
 using namespace masc_chassis_can_sdk;
 
 bool Near(double lhs, double rhs) {
-    return std::fabs(lhs - rhs) < 1e-9;
+    return std::fabs(lhs - rhs) < 1e-4;
 }
 
 void TestPackMotionCommand() {
@@ -21,13 +21,13 @@ void TestPackMotionCommand() {
 
     const auto frame = chassis_protocol::PackMotionCommand(command);
     assert(frame.m_id == chassis_protocol::kMotionControlCmdId);
-    assert(frame.m_dlc == kCanDlc);
+    assert(frame.m_dlc == chassis_protocol::kMotionControlCmdDlc);
     assert(frame.m_data[0] == 0xF4);
     assert(frame.m_data[1] == 0x01);
     assert(frame.m_data[2] == 0x06);
     assert(frame.m_data[3] == 0xFF);
-    assert(frame.m_data[4] == 0xC8);
-    assert(frame.m_data[5] == 0x00);
+    assert(frame.m_data[4] == 0x7A);
+    assert(frame.m_data[5] == 0x04);
     assert(frame.m_data[6] == 0xE8);
     assert(frame.m_data[7] == 0x03);
 }
@@ -35,16 +35,26 @@ void TestPackMotionCommand() {
 void TestReservedBytesAreZero() {
     const auto mode_frame = chassis_protocol::PackMotionMode(MotionMode::FourWheelSteer);
     assert(mode_frame.m_id == chassis_protocol::kModeSwitchCmdId);
+    assert(mode_frame.m_dlc == chassis_protocol::kModeSwitchCmdDlc);
     assert(mode_frame.m_data[0] == 0x01);
     for (std::size_t index = 1; index < mode_frame.m_data.size(); ++index) {
         assert(mode_frame.m_data[index] == 0x00);
     }
 
     const auto fault_frame = chassis_protocol::PackFaultClear(0x0001);
+    assert(fault_frame.m_dlc == chassis_protocol::kFaultClearCmdDlc);
     assert(fault_frame.m_data[0] == 0x01);
     assert(fault_frame.m_data[1] == 0x00);
     for (std::size_t index = 2; index < fault_frame.m_data.size(); ++index) {
         assert(fault_frame.m_data[index] == 0x00);
+    }
+
+    const auto servo_frame = chassis_protocol::PackCalibrateServo(0x0271);
+    assert(servo_frame.m_dlc == chassis_protocol::kServoCalibrationCmdDlc);
+    assert(servo_frame.m_data[0] == 0x71);
+    assert(servo_frame.m_data[1] == 0x02);
+    for (std::size_t index = 2; index < servo_frame.m_data.size(); ++index) {
+        assert(servo_frame.m_data[index] == 0x00);
     }
 }
 
@@ -77,7 +87,7 @@ void TestParseMotionFeedback() {
     CanFrame frame;
     frame.m_id = chassis_protocol::kMotionFeedbackId;
     frame.m_dlc = kCanDlc;
-    frame.m_data = {0xF4, 0x01, 0x00, 0x00, 0xC8, 0x00, 0xE8, 0x03};
+    frame.m_data = {0xF4, 0x01, 0x00, 0x00, 0x7A, 0x04, 0xE8, 0x03};
 
     const auto feedback = chassis_protocol::ParseMotionFeedback(frame);
     assert(feedback.has_value());
@@ -93,7 +103,7 @@ void TestParseMotionFeedback() {
 void TestParseServoFeedbackUsesDegree() {
     CanFrame frame;
     frame.m_id = chassis_protocol::kServoFeedbackBeginId;
-    frame.m_dlc = kCanDlc;
+    frame.m_dlc = chassis_protocol::kServoFeedbackDlc;
     frame.m_data = {0x02, 0xE8, 0x03, 0x7B, 0x00, 0x00, 0x00, 0x00};
 
     const auto feedback = chassis_protocol::ParseServoFeedback(frame);
@@ -102,6 +112,9 @@ void TestParseServoFeedbackUsesDegree() {
     assert(feedback->m_calibration_state == ServoCalibrationState::Calibrated);
     assert(Near(feedback->m_servo_angle_deg, 10.0));
     assert(Near(feedback->m_servo_current_a, 12.3));
+
+    frame.m_dlc = kCanDlc;
+    assert(!chassis_protocol::ParseServoFeedback(frame).has_value());
 }
 
 void TestParseBmsFrames() {
@@ -133,7 +146,7 @@ void TestParseBmsFrames() {
 void TestIllegalEnum() {
     CanFrame frame;
     frame.m_id = chassis_protocol::kMotionModeFeedbackId;
-    frame.m_dlc = kCanDlc;
+    frame.m_dlc = chassis_protocol::kMotionModeFeedbackDlc;
     frame.m_data[0] = 0xFF;
     assert(!chassis_protocol::ParseMotionModeFeedback(frame).has_value());
 }

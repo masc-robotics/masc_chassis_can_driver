@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026, MASC Robotics, INC.
+ * Copyright (C) 2026, MASC.
  * @Version: V1.0
  * @Author: owen (keaa@keaa.net)
  * @Date: 2026-05-03 21:45:24
@@ -129,7 +129,7 @@ bool SocketCanTransport::WriteFrame(const CanFrame &frame) {
         m_last_error = "WriteFrame called while socket is closed";
         return false;
     }
-    if (!IsStandardCanId(frame.m_id) || frame.m_dlc != kCanDlc) {
+    if (!IsStandardCanId(frame.m_id) || !HasValidClassicCanDlc(frame)) {
         m_last_error = "invalid CAN frame for SocketCAN write";
         return false;
     }
@@ -137,7 +137,7 @@ bool SocketCanTransport::WriteFrame(const CanFrame &frame) {
     can_frame native_frame{};
     native_frame.can_id = frame.m_id;
     native_frame.can_dlc = frame.m_dlc;
-    for (std::size_t index = 0; index < frame.m_data.size(); ++index) {
+    for (std::size_t index = 0; index < frame.m_data.size() && index < frame.m_dlc; ++index) {
         native_frame.data[index] = frame.m_data[index];
     }
 

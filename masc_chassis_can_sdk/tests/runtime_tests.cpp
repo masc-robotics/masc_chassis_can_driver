@@ -105,7 +105,7 @@ CanFrame MakeMotionFrame() {
     CanFrame frame;
     frame.m_id = chassis_protocol::kMotionFeedbackId;
     frame.m_dlc = kCanDlc;
-    frame.m_data = {0xF4, 0x01, 0x00, 0x00, 0xC8, 0x00, 0x00, 0x00};
+    frame.m_data = {0xF4, 0x01, 0x00, 0x00, 0x7A, 0x04, 0x00, 0x00};
     return frame;
 }
 
@@ -232,7 +232,7 @@ void TestSendRawFrame() {
     assert(saw_raw_frame);
 
     auto invalid_frame = raw_frame;
-    invalid_frame.m_dlc = 7;
+    invalid_frame.m_dlc = 9;
     assert(!sdk.SendRawFrame(invalid_frame));
     assert(sdk.GetHealthSnapshot().m_tx_error_count > 0);
 

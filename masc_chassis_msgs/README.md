@@ -1,5 +1,7 @@
 # MASC Chassis ROS 2 Interfaces
 
+MASC is the English company name of 多机协同（苏州）有限公司.
+
 `masc_chassis_msgs` defines ROS 2 messages and services for the MASC chassis CAN driver.
 
 The messages are aligned with upper-layer ROS driver outputs. Motion command/feedback and raw CAN
@@ -17,7 +19,7 @@ frames stay inside the CAN SDK or driver implementation instead of being exposed
 
 ## Conventions
 
-- Decoded values use protocol units: `m`, `m/s`, `rad`, `rad/s`, `deg`, `V`, `A`, `degC`.
+- Published ROS values use driver-facing units: `m`, `m/s`, `rad`, `rad/s`, `V`, `A`, `degC`.
 - `ServoMotor.angle` is published in `rad`. The CAN SDK may decode `servo_feedback (0x271-0x278)`
   from the firmware/docx degree unit, and the ROS driver should convert it before publishing.
 - `BmsStatus` is a unified power-system interface. CAN fills the available battery fields; missing

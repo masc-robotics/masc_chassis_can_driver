@@ -1,9 +1,39 @@
 cmake_minimum_required(VERSION 3.16)
 project(masc_chassis_can_sdk VERSION 0.1.0 LANGUAGES CXX)
 
-find_package(ament_cmake REQUIRED)
 find_package(Threads REQUIRED)
 include(GNUInstallDirs)
+
+set(MASC_CHASSIS_CAN_SDK_DEFAULT_USE_AMENT ON)
+set(MASC_CHASSIS_CAN_SDK_DEFAULT_USE_CATKIN OFF)
+if(DEFINED ENV{ROS_VERSION})
+    if("$ENV{ROS_VERSION}" STREQUAL "1")
+        set(MASC_CHASSIS_CAN_SDK_DEFAULT_USE_AMENT OFF)
+        set(MASC_CHASSIS_CAN_SDK_DEFAULT_USE_CATKIN ON)
+    elseif("$ENV{ROS_VERSION}" STREQUAL "2")
+        set(MASC_CHASSIS_CAN_SDK_DEFAULT_USE_AMENT ON)
+        set(MASC_CHASSIS_CAN_SDK_DEFAULT_USE_CATKIN OFF)
+    endif()
+endif()
+
+option(MASC_CHASSIS_CAN_SDK_USE_AMENT "Export the SDK with ament_cmake"
+       ${MASC_CHASSIS_CAN_SDK_DEFAULT_USE_AMENT})
+option(MASC_CHASSIS_CAN_SDK_USE_CATKIN "Export the SDK with catkin"
+       ${MASC_CHASSIS_CAN_SDK_DEFAULT_USE_CATKIN})
+
+if(MASC_CHASSIS_CAN_SDK_USE_CATKIN AND MASC_CHASSIS_CAN_SDK_USE_AMENT)
+    message(FATAL_ERROR "MASC_CHASSIS_CAN_SDK_USE_CATKIN and "
+                        "MASC_CHASSIS_CAN_SDK_USE_AMENT cannot both be ON")
+endif()
+
+if(MASC_CHASSIS_CAN_SDK_USE_CATKIN)
+    find_package(catkin REQUIRED)
+elseif(MASC_CHASSIS_CAN_SDK_USE_AMENT)
+    find_package(ament_cmake REQUIRED)
+else()
+    message(FATAL_ERROR "Enable MASC_CHASSIS_CAN_SDK_USE_CATKIN or "
+                        "MASC_CHASSIS_CAN_SDK_USE_AMENT")
+endif()
 
 set(MASC_CHASSIS_CAN_SDK_SOURCES
     src/chassis_protocol.cpp
@@ -60,6 +90,13 @@ if(MASC_CHASSIS_CAN_SDK_BUILD_TESTS)
     add_test(NAME masc_chassis_can_sdk_runtime_tests COMMAND masc_chassis_can_sdk_runtime_tests)
 endif()
 
+if(MASC_CHASSIS_CAN_SDK_USE_CATKIN)
+    catkin_package(
+        INCLUDE_DIRS include
+        LIBRARIES masc_chassis_can_sdk
+    )
+endif()
+
 install(
     TARGETS masc_chassis_can_sdk
     EXPORT export_masc_chassis_can_sdk
@@ -81,7 +118,9 @@ if(MASC_CHASSIS_CAN_SDK_BUILD_EXAMPLES)
     )
 endif()
 
-ament_export_targets(export_masc_chassis_can_sdk HAS_LIBRARY_TARGET)
-ament_export_dependencies(Threads)
+if(MASC_CHASSIS_CAN_SDK_USE_AMENT)
+    ament_export_targets(export_masc_chassis_can_sdk HAS_LIBRARY_TARGET)
+    ament_export_dependencies(Threads)
 
-ament_package()
+    ament_package()
+endif()

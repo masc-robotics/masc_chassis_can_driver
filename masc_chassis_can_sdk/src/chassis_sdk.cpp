@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026, MASC Robotics, INC.
+ * Copyright (C) 2026, MASC.
  * @Version: V1.0
  * @Author: owen (keaa@keaa.net)
  * @Date: 2026-05-03 21:45:24
@@ -23,6 +23,7 @@ namespace masc_chassis_can_sdk {
 namespace {
 
 constexpr int kReceiveTimeoutMs = 20;
+constexpr double kFrameFrequencyLowPassAlpha = 0.2;
 
 std::unique_ptr<ICanTransport> MakeDefaultTransport() {
 #if defined(__linux__)
@@ -160,7 +161,7 @@ bool ChassisSdk::SendCalibrateServo(std::uint16_t servo_id) {
 }
 
 bool ChassisSdk::SendRawFrame(const CanFrame &frame) {
-    if (!IsStandardCanId(frame.m_id) || !HasValidV10Dlc(frame)) {
+    if (!IsStandardCanId(frame.m_id) || !HasValidClassicCanDlc(frame)) {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_cache.m_health.m_tx_error_count++;
         return false;
@@ -357,7 +358,7 @@ void ChassisSdk::MotionCommandLoop() {
 }
 
 void ChassisSdk::DispatchFrame(const CanFrame &frame) {
-    if (!IsStandardCanId(frame.m_id) || !HasValidV10Dlc(frame) ||
+    if (!IsStandardCanId(frame.m_id) || !chassis_protocol::HasExpectedDlc(frame) ||
         !chassis_protocol::IsFeedbackCanId(frame.m_id)) {
         RawFrameCallback raw_callback;
         {
@@ -557,7 +558,14 @@ void ChassisSdk::UpdateFrameStatsLocked(std::uint16_t can_id, bool parse_success
         if (stats.m_last_rx_time.has_value()) {
             const auto delta = std::chrono::duration<double>(now - *stats.m_last_rx_time).count();
             if (delta > 0.0) {
-                stats.m_frequency_hz = 1.0 / delta;
+                const auto instant_frequency_hz = 1.0 / delta;
+                if (stats.m_frequency_hz <= 0.0) {
+                    stats.m_frequency_hz = instant_frequency_hz;
+                } else {
+                    stats.m_frequency_hz =
+                        (1.0 - kFrameFrequencyLowPassAlpha) * stats.m_frequency_hz +
+                        kFrameFrequencyLowPassAlpha * instant_frequency_hz;
+                }
             }
         }
         stats.m_last_rx_time = now;
