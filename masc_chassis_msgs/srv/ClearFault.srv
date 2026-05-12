@@ -1,5 +1,5 @@
 # Function: One-shot fault clear request.
-# Srv Name: ClearFault
+# Msg Name: ClearFault
 # Maps to fault_clear_cmd (0x120).
 
 uint16 fault_id

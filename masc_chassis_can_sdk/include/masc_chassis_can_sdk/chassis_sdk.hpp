@@ -46,6 +46,10 @@ public:
     using ServoFeedbackCallback = std::function<void(const ServoFeedback &)>;
     /// Called after one servo_driver_feedback (0x281-0x288) frame is decoded and cached.
     using ServoDriverFeedbackCallback = std::function<void(const ServoDriverFeedback &)>;
+    /// Called after imu_feedback (0x300) is decoded and cached.
+    using ImuFeedbackCallback = std::function<void(const ImuFeedback &)>;
+    /// Called after rc_feedback (0x301) is decoded and cached.
+    using RcFeedbackCallback = std::function<void(const RcFeedback &)>;
     /// Called when a received frame is not decoded by the current V10 protocol parser.
     using RawFrameCallback = std::function<void(const CanFrame &)>;
     /// Called when health state changes or SDK emits a health notification.
@@ -88,8 +92,10 @@ public:
     ///
     /// This helper is useful for tests/tools. Normal runtime control should use SetMotionCommand().
     bool SendMotionCommandOnce(const MotionCommand &command);
-    /// Sends one motion_mode_switch_cmd (0x110). The SDK does not wait for
-    /// motion_mode_feedback (0x220) confirmation.
+    /// Sends one motion_mode_switch_cmd (0x110) when the connected chassis type supports it.
+    ///
+    /// The SDK does not wait for motion_mode_feedback (0x220) confirmation. Chassis types outside
+    /// the supported range reported by system_version_feedback (0x205) are rejected with false.
     bool SendMotionMode(MotionMode mode);
     /// Sends one fault_clear_cmd (0x120). The SDK does not interpret whether clearing succeeded.
     bool SendFaultClear(std::uint16_t fault_id);
@@ -103,6 +109,9 @@ public:
 
     /// Returns cached system_version_feedback (0x205) information, if received.
     std::optional<VersionInfo> GetVersionInfo() const;
+    /// Returns whether the connected chassis type supports motion_mode_switch_cmd (0x110) and
+    /// motion_mode_feedback (0x220).
+    bool IsMotionModeSwitchSupported() const;
     /// Returns latest cached motion_control_feedback (0x200).
     std::optional<MotionFeedback> GetMotionFeedback() const;
     /// Returns latest cached system_info_feedback (0x204).
@@ -121,6 +130,10 @@ public:
     std::optional<ServoFeedback> GetServoFeedback(std::size_t index) const;
     /// Returns cached servo driver feedback by zero-based protocol index.
     std::optional<ServoDriverFeedback> GetServoDriverFeedback(std::size_t index) const;
+    /// Returns latest cached imu_feedback (0x300).
+    std::optional<ImuFeedback> GetImuFeedback() const;
+    /// Returns latest cached rc_feedback (0x301).
+    std::optional<RcFeedback> GetRcFeedback() const;
     /// Returns a copy of current SDK health state.
     HealthSnapshot GetHealthSnapshot() const;
     /// Returns per-CAN-ID statistics, if the SDK has seen or dropped that CAN ID.
@@ -146,6 +159,10 @@ public:
     void SetServoFeedbackCallback(ServoFeedbackCallback callback);
     /// Registers or replaces the servo driver feedback callback.
     void SetServoDriverFeedbackCallback(ServoDriverFeedbackCallback callback);
+    /// Registers or replaces the IMU feedback callback.
+    void SetImuFeedbackCallback(ImuFeedbackCallback callback);
+    /// Registers or replaces the RC feedback callback.
+    void SetRcFeedbackCallback(RcFeedbackCallback callback);
     /// Registers or replaces the raw-frame callback.
     ///
     /// This callback is intended for diagnostics and future protocol extension. It is invoked when
@@ -189,6 +206,8 @@ private:
     PowerWheelDriverFeedbackCallback m_power_wheel_driver_feedback_callback;
     ServoFeedbackCallback m_servo_feedback_callback;
     ServoDriverFeedbackCallback m_servo_driver_feedback_callback;
+    ImuFeedbackCallback m_imu_feedback_callback;
+    RcFeedbackCallback m_rc_feedback_callback;
     RawFrameCallback m_raw_frame_callback;
     HealthCallback m_health_callback;
 };

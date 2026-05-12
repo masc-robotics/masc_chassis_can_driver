@@ -27,6 +27,8 @@ struct ChassisStateCache {
     std::optional<BmsBasicFeedback> m_bms_basic_feedback;
     std::optional<BmsFaultFeedback> m_bms_fault_feedback;
     std::optional<MotionModeFeedback> m_motion_mode_feedback;
+    std::optional<ImuFeedback> m_imu_feedback;
+    std::optional<RcFeedback> m_rc_feedback;
 
     std::array<std::optional<PowerWheelFeedback>, kMaxIndexedDevices> m_power_wheels;
     std::array<std::optional<PowerWheelDriverFeedback>, kMaxIndexedDevices> m_power_wheel_drivers;

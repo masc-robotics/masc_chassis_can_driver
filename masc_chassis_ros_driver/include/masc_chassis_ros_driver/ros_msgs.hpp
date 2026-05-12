@@ -18,6 +18,7 @@
 #include "masc_chassis_msgs/msg/drive_motor_array.hpp"
 #include "masc_chassis_msgs/msg/drive_motor_status.hpp"
 #include "masc_chassis_msgs/msg/drive_motor_status_array.hpp"
+#include "masc_chassis_msgs/msg/rc_status.hpp"
 #include "masc_chassis_msgs/msg/servo_motor.hpp"
 #include "masc_chassis_msgs/msg/servo_motor_array.hpp"
 #include "masc_chassis_msgs/msg/servo_motor_status.hpp"
@@ -26,6 +27,7 @@
 #include "masc_chassis_msgs/srv/clear_fault.hpp"
 #include "masc_chassis_msgs/srv/set_motion_mode.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "sensor_msgs/msg/imu.hpp"
 #include "std_msgs/msg/header.hpp"
 #include "std_srvs/srv/trigger.hpp"
 
@@ -44,6 +46,8 @@ using DriveMotor = masc_chassis_msgs::msg::DriveMotor;
 using DriveMotorArray = masc_chassis_msgs::msg::DriveMotorArray;
 using DriveMotorStatus = masc_chassis_msgs::msg::DriveMotorStatus;
 using DriveMotorStatusArray = masc_chassis_msgs::msg::DriveMotorStatusArray;
+using Imu = sensor_msgs::msg::Imu;
+using RcStatus = masc_chassis_msgs::msg::RcStatus;
 using ServoMotor = masc_chassis_msgs::msg::ServoMotor;
 using ServoMotorArray = masc_chassis_msgs::msg::ServoMotorArray;
 using ServoMotorStatus = masc_chassis_msgs::msg::ServoMotorStatus;
@@ -70,12 +74,14 @@ using Trigger = std_srvs::srv::Trigger;
 #include <masc_chassis_msgs/DriveMotorArray.h>
 #include <masc_chassis_msgs/DriveMotorStatus.h>
 #include <masc_chassis_msgs/DriveMotorStatusArray.h>
+#include <masc_chassis_msgs/RcStatus.h>
 #include <masc_chassis_msgs/ServoMotor.h>
 #include <masc_chassis_msgs/ServoMotorArray.h>
 #include <masc_chassis_msgs/ServoMotorStatus.h>
 #include <masc_chassis_msgs/ServoMotorStatusArray.h>
 #include <masc_chassis_msgs/SetMotionMode.h>
 #include <nav_msgs/Odometry.h>
+#include <sensor_msgs/Imu.h>
 #include <std_msgs/Header.h>
 #include <std_srvs/Trigger.h>
 
@@ -94,6 +100,8 @@ using DriveMotor = masc_chassis_msgs::DriveMotor;
 using DriveMotorArray = masc_chassis_msgs::DriveMotorArray;
 using DriveMotorStatus = masc_chassis_msgs::DriveMotorStatus;
 using DriveMotorStatusArray = masc_chassis_msgs::DriveMotorStatusArray;
+using Imu = sensor_msgs::Imu;
+using RcStatus = masc_chassis_msgs::RcStatus;
 using ServoMotor = masc_chassis_msgs::ServoMotor;
 using ServoMotorArray = masc_chassis_msgs::ServoMotorArray;
 using ServoMotorStatus = masc_chassis_msgs::ServoMotorStatus;

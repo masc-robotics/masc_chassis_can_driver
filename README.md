@@ -16,8 +16,8 @@ MASC 是多机协同（苏州）有限公司。该目录提供 MASC 底盘 CAN �
 * 支持 Linux SocketCAN，例如 `can0`。
 * 支持 ROS1 和 ROS2 双构建。
 * 支持 `cmd_vel` 速度控制，命令超时后自动发送零目标。
-* 发布 odom、底盘状态、BMS、电机、舵机、通讯状态和 CAN 帧统计。
-* 提供运动模式切换、清故障、舵机自动标定服务。
+* 发布 odom、底盘状态、BMS、电机、舵机、IMU、遥控器、通讯状态和 CAN 帧统计。
+* 提供运动模式切换、清故障、舵机自动标定服务；运动模式切换仅 AWS/OMNI 大类底盘支持。
 * SDK callback 进入 ROS driver 时立即打 ROS 时间戳，便于上层判断数据时效。
 
 ## CAN 接口设置
@@ -50,6 +50,7 @@ ip link
     sudo apt-get install -y \
       ros-$ROS_DISTRO-geometry-msgs \
       ros-$ROS_DISTRO-nav-msgs \
+      ros-$ROS_DISTRO-sensor-msgs \
       ros-$ROS_DISTRO-std-msgs \
       ros-$ROS_DISTRO-std-srvs \
       ros-$ROS_DISTRO-tf2 \
@@ -60,7 +61,7 @@ ip link
 2. 编译 MASC 底盘 CAN 软件包。
 
     ```bash
-    cd /home/owen/workspaces/lingao_ros2_ws
+    cd ~/masc_ros_ws
     source /opt/ros/humble/setup.bash
     colcon build --base-paths src --packages-select \
       masc_chassis_can_sdk \
@@ -72,7 +73,7 @@ ip link
 3. 工作空间环境 source，可按需要写入 `~/.bashrc`。
 
     ```bash
-    source /home/owen/workspaces/lingao_ros2_ws/install/setup.bash
+    source ~/masc_ros_ws/install/setup.bash
     ```
 
 ## ROS1 软件包安装
@@ -186,4 +187,3 @@ ros2 topic echo /masc_chassis/chassis_status
 * `/masc_chassis/can_frame_stats` 中 motion feedback CAN ID 是否有频率。
 * `freshness.motion_feedback_timeout_ms` 是否过小。
 * 底盘固件是否启用了运动反馈发送。
-

@@ -39,5 +39,9 @@ rosmsg::ServoMotor BuildServoMotor(const RosTime &stamp,
                                    const masc_chassis_can_sdk::ServoFeedback &feedback);
 rosmsg::ServoMotorStatus BuildServoMotorStatus(
     const RosTime &stamp, const masc_chassis_can_sdk::ServoDriverFeedback &feedback);
+rosmsg::Imu BuildImu(const RosTime &stamp, const std::string &frame_id,
+                     const masc_chassis_can_sdk::ImuFeedback &feedback);
+rosmsg::RcStatus BuildRcStatus(const RosTime &stamp,
+                               const masc_chassis_can_sdk::RcFeedback &feedback);
 
 }  // namespace masc_chassis_ros_driver

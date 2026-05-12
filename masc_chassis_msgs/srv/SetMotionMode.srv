@@ -1,9 +1,12 @@
 # Function: One-shot motion mode switch request.
-# Srv Name: SetMotionMode
+# Msg Name: SetMotionMode
 # Maps to motion_mode_switch_cmd (0x110).
+# Supported only when system_version_feedback.chassis_type_version is in
+# 0x60-0x7F or 0x80-0x9F.
+# CHASSIS_TYPE_NONE (0xFF) is unsupported.
 
-uint8 MOTION_MODE_PARK = 0
-uint8 MOTION_MODE_FOUR_WHEEL_STEER = 1
+uint8 MOTION_MODE_DEFAULT_CHASSIS = 0
+uint8 MOTION_MODE_PARK = 1
 uint8 MOTION_MODE_ACKERMANN = 2
 uint8 MOTION_MODE_SPIN = 3
 uint8 MOTION_MODE_LATERAL = 4

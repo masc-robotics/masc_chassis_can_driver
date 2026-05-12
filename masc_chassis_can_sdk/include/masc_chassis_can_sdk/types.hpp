@@ -22,11 +22,31 @@ namespace masc_chassis_can_sdk {
 constexpr std::uint8_t kProtocolVersionV10 = 0x0A;
 /// Maximum number of indexed wheel/servo devices covered by one CAN ID range.
 constexpr std::size_t kMaxIndexedDevices = 8;
+/// Number of RC channels in rc_feedback (0x301).
+constexpr std::size_t kRcChannelCount = 7;
+/// Mask used to extract the chassis type family from system_version_feedback (0x205) Byte6.
+constexpr std::uint8_t kChassisTypeFamilyMask = 0xE0;
+/// Full-wheel-steer / steer-wheel chassis family base.
+constexpr std::uint8_t kChassisTypeAwsFamily = 0x60;
+/// Omni-wheel chassis family base.
+constexpr std::uint8_t kChassisTypeOmniFamily = 0x80;
+/// No chassis is installed or paired.
+constexpr std::uint8_t kChassisTypeNone = 0xFF;
+
+/// Returns whether the chassis type supports motion_mode_switch_cmd (0x110) and
+/// motion_mode_feedback (0x220).
+inline bool IsMotionModeSwitchSupportedChassisType(std::uint8_t chassis_type_version) {
+    if (chassis_type_version == kChassisTypeNone) {
+        return false;
+    }
+    const auto family = static_cast<std::uint8_t>(chassis_type_version & kChassisTypeFamilyMask);
+    return family == kChassisTypeAwsFamily || family == kChassisTypeOmniFamily;
+}
 
 /// Motion mode values used by motion_mode_switch_cmd (0x110) and motion_mode_feedback (0x220).
 enum class MotionMode : std::uint8_t {
-    Park = 0x00,
-    FourWheelSteer = 0x01,
+    DefaultChassis = 0x00,
+    Park = 0x01,
     Ackermann = 0x02,
     Spin = 0x03,
     Lateral = 0x04,
@@ -77,7 +97,7 @@ struct MotionFeedback {
 
 /// Decoded motion_mode_feedback (0x220).
 struct MotionModeFeedback {
-    MotionMode m_current_motion_mode = MotionMode::Park;
+    MotionMode m_current_motion_mode = MotionMode::DefaultChassis;
     bool m_motion_mode_switching = false;
 };
 
@@ -92,8 +112,8 @@ struct SystemFeedback {
 /// Decoded system_version_feedback (0x205) frame.
 struct VersionInfo {
     std::array<std::uint8_t, 5> m_uuid{};
-    std::uint8_t m_hardware_version = 0;
-    std::uint8_t m_software_version = 0;
+    std::uint8_t m_system_software_hardware_version = 0;
+    std::uint8_t m_chassis_type_version = 0;
     std::uint8_t m_protocol_version = 0;
 };
 
@@ -151,6 +171,20 @@ struct ServoDriverFeedback {
     double m_motor_temperature_deg_c = 0.0;
     double m_driver_temperature_deg_c = 0.0;
     std::uint32_t m_driver_fault = 0;
+};
+
+/// Decoded imu_feedback (0x300).
+struct ImuFeedback {
+    double m_pitch_rad = 0.0;
+    double m_yaw_rad = 0.0;
+    double m_roll_rad = 0.0;
+    double m_temperature_deg_c = 0.0;
+};
+
+/// Decoded rc_feedback (0x301).
+struct RcFeedback {
+    bool m_online = false;
+    std::array<std::int8_t, kRcChannelCount> m_channels{};
 };
 
 /// Runtime statistics for one CAN ID.

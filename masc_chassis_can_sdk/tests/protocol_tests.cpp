@@ -8,8 +8,31 @@ namespace {
 
 using namespace masc_chassis_can_sdk;
 
+constexpr double kPi = 3.14159265358979323846;
+
 bool Near(double lhs, double rhs) {
     return std::fabs(lhs - rhs) < 1e-4;
+}
+
+void TestMotionModeSwitchChassisTypeRange() {
+    assert(!IsMotionModeSwitchSupportedChassisType(0x5F));
+    assert(IsMotionModeSwitchSupportedChassisType(0x60));
+    assert(IsMotionModeSwitchSupportedChassisType(0x61));
+    assert(IsMotionModeSwitchSupportedChassisType(0x7F));
+    assert(IsMotionModeSwitchSupportedChassisType(0x80));
+    assert(IsMotionModeSwitchSupportedChassisType(0x81));
+    assert(IsMotionModeSwitchSupportedChassisType(0x9F));
+    assert(!IsMotionModeSwitchSupportedChassisType(0xA0));
+    assert(!IsMotionModeSwitchSupportedChassisType(kChassisTypeNone));
+}
+
+void TestSupportedDlc() {
+    assert(chassis_protocol::IsFeedbackCanId(chassis_protocol::kImuFeedbackId));
+    assert(chassis_protocol::IsFeedbackCanId(chassis_protocol::kRcFeedbackId));
+    assert(chassis_protocol::GetExpectedDlc(chassis_protocol::kImuFeedbackId) ==
+           chassis_protocol::kImuFeedbackDlc);
+    assert(chassis_protocol::GetExpectedDlc(chassis_protocol::kRcFeedbackId) ==
+           chassis_protocol::kRcFeedbackDlc);
 }
 
 void TestPackMotionCommand() {
@@ -28,18 +51,23 @@ void TestPackMotionCommand() {
     assert(frame.m_data[3] == 0xFF);
     assert(frame.m_data[4] == 0x7A);
     assert(frame.m_data[5] == 0x04);
-    assert(frame.m_data[6] == 0xE8);
-    assert(frame.m_data[7] == 0x03);
+    assert(frame.m_data[6] == 0x3D);
+    assert(frame.m_data[7] == 0x02);
 }
 
 void TestReservedBytesAreZero() {
-    const auto mode_frame = chassis_protocol::PackMotionMode(MotionMode::FourWheelSteer);
+    const auto mode_frame = chassis_protocol::PackMotionMode(MotionMode::DefaultChassis);
     assert(mode_frame.m_id == chassis_protocol::kModeSwitchCmdId);
     assert(mode_frame.m_dlc == chassis_protocol::kModeSwitchCmdDlc);
-    assert(mode_frame.m_data[0] == 0x01);
+    assert(mode_frame.m_data[0] == 0x00);
     for (std::size_t index = 1; index < mode_frame.m_data.size(); ++index) {
         assert(mode_frame.m_data[index] == 0x00);
     }
+
+    const auto park_frame = chassis_protocol::PackMotionMode(MotionMode::Park);
+    assert(park_frame.m_id == chassis_protocol::kModeSwitchCmdId);
+    assert(park_frame.m_dlc == chassis_protocol::kModeSwitchCmdDlc);
+    assert(park_frame.m_data[0] == 0x01);
 
     const auto fault_frame = chassis_protocol::PackFaultClear(0x0001);
     assert(fault_frame.m_dlc == chassis_protocol::kFaultClearCmdDlc);
@@ -62,13 +90,13 @@ void TestParseVersionInfo() {
     CanFrame frame;
     frame.m_id = chassis_protocol::kVersionFeedbackId;
     frame.m_dlc = kCanDlc;
-    frame.m_data = {0x10, 0x11, 0x12, 0x13, 0x14, 0x01, 0x02, kProtocolVersionV10};
+    frame.m_data = {0x10, 0x11, 0x12, 0x13, 0x14, 0xA1, 0x60, kProtocolVersionV10};
 
     const auto version = chassis_protocol::ParseVersionInfo(frame);
     assert(version.has_value());
     assert(version->m_uuid[0] == 0x10);
-    assert(version->m_hardware_version == 0x01);
-    assert(version->m_software_version == 0x02);
+    assert(version->m_system_software_hardware_version == 0xA1);
+    assert(version->m_chassis_type_version == 0x60);
     assert(version->m_protocol_version == kProtocolVersionV10);
 }
 
@@ -87,7 +115,7 @@ void TestParseMotionFeedback() {
     CanFrame frame;
     frame.m_id = chassis_protocol::kMotionFeedbackId;
     frame.m_dlc = kCanDlc;
-    frame.m_data = {0xF4, 0x01, 0x00, 0x00, 0x7A, 0x04, 0xE8, 0x03};
+    frame.m_data = {0xF4, 0x01, 0x00, 0x00, 0x7A, 0x04, 0x3D, 0x02};
 
     const auto feedback = chassis_protocol::ParseMotionFeedback(frame);
     assert(feedback.has_value());
@@ -151,9 +179,75 @@ void TestIllegalEnum() {
     assert(!chassis_protocol::ParseMotionModeFeedback(frame).has_value());
 }
 
+void TestParseMotionModeFeedback() {
+    CanFrame frame;
+    frame.m_id = chassis_protocol::kMotionModeFeedbackId;
+    frame.m_dlc = chassis_protocol::kMotionModeFeedbackDlc;
+
+    frame.m_data = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    auto feedback = chassis_protocol::ParseMotionModeFeedback(frame);
+    assert(feedback.has_value());
+    assert(feedback->m_current_motion_mode == MotionMode::DefaultChassis);
+    assert(!feedback->m_motion_mode_switching);
+
+    frame.m_data = {0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    feedback = chassis_protocol::ParseMotionModeFeedback(frame);
+    assert(feedback.has_value());
+    assert(feedback->m_current_motion_mode == MotionMode::Park);
+    assert(feedback->m_motion_mode_switching);
+}
+
+void TestParseImuFeedback() {
+    CanFrame frame;
+    frame.m_id = chassis_protocol::kImuFeedbackId;
+    frame.m_dlc = chassis_protocol::kImuFeedbackDlc;
+    frame.m_data = {0xE8, 0x03, 0x18, 0xFC, 0xFA, 0x00, 0xFB, 0x00};
+
+    const auto feedback = chassis_protocol::ParseImuFeedback(frame);
+    assert(feedback.has_value());
+    assert(Near(feedback->m_pitch_rad, 10.0 * kPi / 180.0));
+    assert(Near(feedback->m_yaw_rad, -10.0 * kPi / 180.0));
+    assert(Near(feedback->m_roll_rad, 2.5 * kPi / 180.0));
+    assert(Near(feedback->m_temperature_deg_c, 25.1));
+
+    frame.m_dlc = 7;
+    assert(!chassis_protocol::ParseImuFeedback(frame).has_value());
+}
+
+void TestParseRcFeedback() {
+    CanFrame frame;
+    frame.m_id = chassis_protocol::kRcFeedbackId;
+    frame.m_dlc = chassis_protocol::kRcFeedbackDlc;
+    frame.m_data = {0x01, 0x9C, 0xCE, 0x00, 0x32, 0x64, 0xFF, 0x01};
+
+    const auto feedback = chassis_protocol::ParseRcFeedback(frame);
+    assert(feedback.has_value());
+    assert(feedback->m_online);
+    assert(feedback->m_channels[0] == -100);
+    assert(feedback->m_channels[1] == -50);
+    assert(feedback->m_channels[2] == 0);
+    assert(feedback->m_channels[3] == 50);
+    assert(feedback->m_channels[4] == 100);
+    assert(feedback->m_channels[5] == -1);
+    assert(feedback->m_channels[6] == 1);
+
+    frame.m_dlc = 7;
+    assert(!chassis_protocol::ParseRcFeedback(frame).has_value());
+
+    frame.m_dlc = chassis_protocol::kRcFeedbackDlc;
+    frame.m_data[0] = 0x02;
+    assert(!chassis_protocol::ParseRcFeedback(frame).has_value());
+
+    frame.m_data[0] = 0x00;
+    frame.m_data[7] = 0x80;
+    assert(!chassis_protocol::ParseRcFeedback(frame).has_value());
+}
+
 }  // namespace
 
 int main() {
+    TestMotionModeSwitchChassisTypeRange();
+    TestSupportedDlc();
     TestPackMotionCommand();
     TestReservedBytesAreZero();
     TestParseVersionInfo();
@@ -162,5 +256,8 @@ int main() {
     TestParseServoFeedbackUsesDegree();
     TestParseBmsFrames();
     TestIllegalEnum();
+    TestParseMotionModeFeedback();
+    TestParseImuFeedback();
+    TestParseRcFeedback();
     return 0;
 }

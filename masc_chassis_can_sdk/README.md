@@ -15,7 +15,7 @@ transport 已打开，并且已收到协议版本匹配的 `system_version_feedb
 | 协议版本 | MASC Chassis CAN V10 |
 | CAN 类型 | CAN 2.0A standard frame，11-bit ID，DLC 按 CAN ID 定义 |
 | 字节序 | Little-Endian |
-| 单位边界 | SDK 对外使用 `rad/s`；CAN payload 中 `angular_z` 使用 `deg/s`，协议层自动转换 |
+| 单位边界 | SDK 对外使用 `rad/s` 和 `rad`；CAN payload 中 `angular_z` 使用 `deg/s`、`steering_angle` 使用 `deg`，协议层自动转换 |
 | Linux | 已实现 SocketCAN 后端 |
 | Windows | 预留接口，当前返回 unsupported，等待具体 USB-CAN 厂商 SDK |
 | ACK | SDK v0.1 不等待 ACK，由上层应用按业务处理 |
@@ -24,7 +24,7 @@ transport 已打开，并且已收到协议版本匹配的 `system_version_feedb
 ## 构建
 
 ```bash
-cd ~/masc_ros_ws/src/masc_chassis_driver/masc_chassis_can_sdk
+cd ~/masc_ros_ws/src/masc_chassis_can_driver/masc_chassis_can_sdk
 cmake -S . -B /tmp/masc_chassis_can_sdk_build
 cmake --build /tmp/masc_chassis_can_sdk_build
 ctest --test-dir /tmp/masc_chassis_can_sdk_build --output-on-failure
@@ -65,7 +65,7 @@ Demo 行为：
 - 打开 CAN 接口。
 - 等待 `system_version_feedback (0x205)`，并校验 `protocol_version == 0x0A`。
 - 周期发送零目标 `motion_control_cmd (0x100)`。
-- 每秒打印一次解析后的运动反馈、系统反馈、BMS 信息和健康状态。
+- 每秒打印一次解析后的运动反馈、系统反馈、BMS 信息、IMU/RC 信息和健康状态。
 
 现场首次运行建议让底盘离地，或确保运动区域安全。Demo 默认只发送零速度/零转角；
 在确认运动模式、急停状态、故障状态和场地安全前，不要改成非零运动目标。
@@ -139,16 +139,22 @@ int main() {
 |---|---|
 | `SetMotionCommand(command)` | 刷新周期发送的 `motion_control_cmd (0x100)` 目标 |
 | `SendMotionCommandOnce(command)` | 立即发送一次 `motion_control_cmd (0x100)`，主要给测试/工具使用 |
-| `SendMotionMode(mode)` | 发送 `motion_mode_switch_cmd (0x110)`，SDK 不等待模式反馈确认 |
+| `SendMotionMode(mode)` | 支持时发送 `motion_mode_switch_cmd (0x110)`，SDK 不等待模式反馈确认 |
 | `SendFaultClear(fault_id)` | 发送 `fault_clear_cmd (0x120)`，SDK 不解释清除是否成功 |
 | `SendCalibrateServo(servo_id)` | 发送 `servo_calibration_cmd (0x170)`，触发舵机自动标定 |
 | `SendRawFrame(frame)` | 发送一帧原始 CAN 帧，主要用于诊断、测试工具和协议联调 |
+
+`motion_mode_switch_cmd (0x110)` 和 `motion_mode_feedback (0x220)` 只适用于
+`system_version_feedback (0x205)` 中 AWS/OMNI 大类（`0x60-0x7F` 或 `0x80-0x9F`）的底盘。
+其他底盘类型调用 `SendMotionMode()` 会返回 `false`。`chassis_type_version=0xFF` 表示无底盘，
+也会返回 `false`。
 
 ### 反馈读取
 
 | API | 用途 |
 |---|---|
 | `GetVersionInfo()` | 读取缓存的 `system_version_feedback (0x205)` |
+| `IsMotionModeSwitchSupported()` | 判断当前连接底盘是否支持 `motion_mode_switch_cmd (0x110)` / `motion_mode_feedback (0x220)` |
 | `GetMotionFeedback()` | 读取缓存的 `motion_control_feedback (0x200)` |
 | `GetSystemFeedback()` | 读取缓存的 `system_info_feedback (0x204)` |
 | `GetBmsBasicFeedback()` | 读取缓存的 `bms_basic_feedback (0x206)` |
@@ -158,6 +164,8 @@ int main() {
 | `GetPowerWheelDriverFeedback(index)` | 按协议 index 读取 `power_wheel_driver_feedback (0x261-0x268)` |
 | `GetServoFeedback(index)` | 按协议 index 读取 `servo_feedback (0x271-0x278)` |
 | `GetServoDriverFeedback(index)` | 按协议 index 读取 `servo_driver_feedback (0x281-0x288)` |
+| `GetImuFeedback()` | 读取缓存的 `imu_feedback (0x300)`，姿态角已转换为 rad |
+| `GetRcFeedback()` | 读取缓存的 `rc_feedback (0x301)` 在线状态和原始 CH0-CH6 通道值 |
 
 `index` 是从 CAN ID 范围计算出来的协议序号，例如 `power_wheel_feedback (0x251)` 对应
 `index = 0`。SDK v0.1 不假设 index 到物理轮位/舵机位置的映射。
@@ -182,6 +190,8 @@ int main() {
 | `SetPowerWheelDriverFeedbackCallback(callback)` | 收到并解析 `power_wheel_driver_feedback (0x261-0x268)` 后触发 |
 | `SetServoFeedbackCallback(callback)` | 收到并解析 `servo_feedback (0x271-0x278)` 后触发 |
 | `SetServoDriverFeedbackCallback(callback)` | 收到并解析 `servo_driver_feedback (0x281-0x288)` 后触发 |
+| `SetImuFeedbackCallback(callback)` | 收到并解析 `imu_feedback (0x300)` 后触发 |
+| `SetRcFeedbackCallback(callback)` | 收到并解析 `rc_feedback (0x301)` 后触发 |
 | `SetRawFrameCallback(callback)` | 收到当前协议未解析的 CAN 帧后触发 |
 | `SetHealthCallback(callback)` | SDK 发布健康状态通知时触发 |
 

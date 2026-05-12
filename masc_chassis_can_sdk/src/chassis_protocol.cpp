@@ -18,8 +18,9 @@ namespace {
 
 constexpr double kVelocityScale = 0.001;
 constexpr double kAngularVelocityScaleDegps = 0.01;
-constexpr double kSteeringAngleScale = 0.0001;
+constexpr double kSteeringAngleScaleDeg = 0.01;
 constexpr double kServoAngleScaleDeg = 0.01;
+constexpr double kImuAngleScaleDeg = 0.01;
 constexpr double kVoltageScale = 0.1;
 constexpr double kCurrentScale = 0.1;
 constexpr double kTemperatureScale = 0.1;
@@ -60,6 +61,18 @@ std::uint32_t ReadU32Le(const CanFrame &frame, std::size_t offset) {
            (static_cast<std::uint32_t>(frame.m_data[offset + 1]) << 8U) |
            (static_cast<std::uint32_t>(frame.m_data[offset + 2]) << 16U) |
            (static_cast<std::uint32_t>(frame.m_data[offset + 3]) << 24U);
+}
+
+std::int8_t ReadI8(const CanFrame &frame, std::size_t offset) {
+    const auto raw = frame.m_data[offset];
+    if (raw <= 0x7FU) {
+        return static_cast<std::int8_t>(raw);
+    }
+    return static_cast<std::int8_t>(static_cast<int>(raw) - 0x100);
+}
+
+bool IsRcChannelValueValid(std::int8_t value) {
+    return value >= -100 && value <= 100;
 }
 
 std::int16_t ClampToI16(double value) {
@@ -110,9 +123,9 @@ std::optional<ServoCalibrationState> ParseServoCalibrationState(std::uint8_t raw
 std::optional<MotionMode> ParseMotionModeValue(std::uint8_t raw) {
     switch (raw) {
         case 0x00:
-            return MotionMode::Park;
+            return MotionMode::DefaultChassis;
         case 0x01:
-            return MotionMode::FourWheelSteer;
+            return MotionMode::Park;
         case 0x02:
             return MotionMode::Ackermann;
         case 0x03:
@@ -136,6 +149,7 @@ bool IsFeedbackCanId(std::uint16_t can_id) {
     return can_id == kMotionFeedbackId || can_id == kSystemFeedbackId ||
            can_id == kVersionFeedbackId || can_id == kBmsBasicFeedbackId ||
            can_id == kBmsFaultFeedbackId || can_id == kMotionModeFeedbackId ||
+           can_id == kImuFeedbackId || can_id == kRcFeedbackId ||
            IsInRange(can_id, kPowerWheelFeedbackBeginId, kPowerWheelFeedbackEndId) ||
            IsInRange(can_id, kPowerWheelDriverFeedbackBeginId, kPowerWheelDriverFeedbackEndId) ||
            IsInRange(can_id, kServoFeedbackBeginId, kServoFeedbackEndId) ||
@@ -169,6 +183,10 @@ std::optional<std::uint8_t> GetExpectedDlc(std::uint16_t can_id) {
             return kBmsFaultFeedbackDlc;
         case kMotionModeFeedbackId:
             return kMotionModeFeedbackDlc;
+        case kImuFeedbackId:
+            return kImuFeedbackDlc;
+        case kRcFeedbackId:
+            return kRcFeedbackDlc;
         default:
             break;
     }
@@ -200,7 +218,9 @@ CanFrame PackMotionCommand(const MotionCommand &command) {
     WriteI16Le(&frame, 4,
                ToScaledI16(command.m_target_angular_z_radps * kRadToDeg,
                            kAngularVelocityScaleDegps));
-    WriteI16Le(&frame, 6, ToScaledI16(command.m_target_steering_angle_rad, kSteeringAngleScale));
+    WriteI16Le(&frame, 6,
+               ToScaledI16(command.m_target_steering_angle_rad * kRadToDeg,
+                           kSteeringAngleScaleDeg));
     return frame;
 }
 
@@ -233,7 +253,7 @@ std::optional<MotionFeedback> ParseMotionFeedback(const CanFrame &frame) {
     feedback.m_current_angular_z_radps =
         static_cast<double>(ReadI16Le(frame, 4)) * kAngularVelocityScaleDegps * kDegToRad;
     feedback.m_current_steering_angle_rad =
-        static_cast<double>(ReadI16Le(frame, 6)) * kSteeringAngleScale;
+        static_cast<double>(ReadI16Le(frame, 6)) * kSteeringAngleScaleDeg * kDegToRad;
     return feedback;
 }
 
@@ -257,8 +277,8 @@ std::optional<VersionInfo> ParseVersionInfo(const CanFrame &frame) {
     for (std::size_t index = 0; index < info.m_uuid.size(); ++index) {
         info.m_uuid[index] = frame.m_data[index];
     }
-    info.m_hardware_version = frame.m_data[5];
-    info.m_software_version = frame.m_data[6];
+    info.m_system_software_hardware_version = frame.m_data[5];
+    info.m_chassis_type_version = frame.m_data[6];
     info.m_protocol_version = frame.m_data[7];
     return info;
 }
@@ -375,6 +395,40 @@ std::optional<ServoDriverFeedback> ParseServoDriverFeedback(const CanFrame &fram
     feedback.m_driver_temperature_deg_c =
         static_cast<double>(ReadI16Le(frame, 2)) * kTemperatureScale;
     feedback.m_driver_fault = ReadU32Le(frame, 4);
+    return feedback;
+}
+
+std::optional<ImuFeedback> ParseImuFeedback(const CanFrame &frame) {
+    if (!HasExpectedHeader(frame, kImuFeedbackId)) {
+        return std::nullopt;
+    }
+
+    ImuFeedback feedback;
+    feedback.m_pitch_rad = static_cast<double>(ReadI16Le(frame, 0)) * kImuAngleScaleDeg * kDegToRad;
+    feedback.m_yaw_rad = static_cast<double>(ReadI16Le(frame, 2)) * kImuAngleScaleDeg * kDegToRad;
+    feedback.m_roll_rad = static_cast<double>(ReadI16Le(frame, 4)) * kImuAngleScaleDeg * kDegToRad;
+    feedback.m_temperature_deg_c = static_cast<double>(ReadI16Le(frame, 6)) * kTemperatureScale;
+    return feedback;
+}
+
+std::optional<RcFeedback> ParseRcFeedback(const CanFrame &frame) {
+    if (!HasExpectedHeader(frame, kRcFeedbackId)) {
+        return std::nullopt;
+    }
+
+    RcFeedback feedback;
+    const auto online = frame.m_data[0];
+    if (online > 0x01U) {
+        return std::nullopt;
+    }
+    feedback.m_online = online == 0x01U;
+    for (std::size_t index = 0; index < feedback.m_channels.size(); ++index) {
+        const auto channel = ReadI8(frame, index + 1);
+        if (!IsRcChannelValueValid(channel)) {
+            return std::nullopt;
+        }
+        feedback.m_channels[index] = channel;
+    }
     return feedback;
 }
 

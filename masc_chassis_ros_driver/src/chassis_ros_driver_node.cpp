@@ -73,6 +73,57 @@ std::string FormatCanId(std::uint16_t can_id) {
     return stream.str();
 }
 
+bool HasStatusBit(std::uint32_t raw_status, std::uint8_t bit) {
+    return (raw_status & (std::uint32_t{1} << bit)) != 0;
+}
+
+bool IsCommControlState(std::uint32_t raw_status) {
+    if (HasStatusBit(raw_status, 0) || HasStatusBit(raw_status, 1) ||
+        HasStatusBit(raw_status, 7) || HasStatusBit(raw_status, 2) ||
+        HasStatusBit(raw_status, 5)) {
+        return false;
+    }
+    return HasStatusBit(raw_status, 6);
+}
+
+const char *AutoLockActionName(AutoLockAction action) {
+    switch (action) {
+        case AutoLockAction::Lock:
+            return "auto lock";
+        case AutoLockAction::Unlock:
+            return "auto unlock";
+        case AutoLockAction::None:
+        default:
+            return "auto lock";
+    }
+}
+
+template <typename CacheArrayT, typename ArrayMsgT, typename AddMessageT>
+void PublishIndexedFeedbackArray(const CacheArrayT &cache_array, std::uint64_t sequence,
+                                 std::uint64_t *last_published_sequence,
+                                 const RosPublisher<ArrayMsgT> &publisher, RosNodeBase *node,
+                                 AddMessageT add_message) {
+    if (last_published_sequence == nullptr || sequence == *last_published_sequence) {
+        return;
+    }
+
+    ArrayMsgT array_msg;
+    bool has_stamp = false;
+    RosTime latest_stamp = Now(node);
+    for (const auto &cache : cache_array) {
+        if (!cache.m_valid) continue;
+        add_message(&array_msg, cache);
+        UpdateLatestStamp(cache, &latest_stamp, &has_stamp);
+    }
+    if (!has_stamp) {
+        return;
+    }
+
+    array_msg.header = MakeHeader(latest_stamp);
+    Publish(publisher, array_msg);
+    *last_published_sequence = sequence;
+}
+
 }  // namespace
 
 #if defined(MASC_CHASSIS_USE_ROS2)
@@ -135,11 +186,14 @@ void ChassisRosDriverNode::LoadParameters() {
     m_publish_tf = DeclareParameter(this, "odom.publish_tf", false);
     m_odom_config.m_linear_scale = DeclareParameter(this, "odom.linear_scale", 1.0);
     m_odom_config.m_angular_scale = DeclareParameter(this, "odom.angular_scale", 1.0);
+    m_imu_frame_id = DeclareParameter(this, "imu.frame_id", std::string("imu_link"));
 
     m_odom_hz = DeclareParameter(this, "publish_rate.odom_hz", 100.0);
     m_chassis_status_hz = DeclareParameter(this, "publish_rate.chassis_status_hz", 10.0);
     m_motor_hz = DeclareParameter(this, "publish_rate.motor_hz", 50.0);
     m_motor_status_hz = DeclareParameter(this, "publish_rate.motor_status_hz", 10.0);
+    m_imu_hz = DeclareParameter(this, "publish_rate.imu_hz", 50.0);
+    m_rc_hz = DeclareParameter(this, "publish_rate.rc_hz", 20.0);
     m_bms_hz = DeclareParameter(this, "publish_rate.bms_hz", 1.0);
     m_comm_hz = DeclareParameter(this, "publish_rate.comm_hz", 1.0);
     m_frame_stats_hz = DeclareParameter(this, "publish_rate.frame_stats_hz", 1.0);
@@ -149,6 +203,25 @@ void ChassisRosDriverNode::LoadParameters() {
     m_system_feedback_timeout_ms =
         DeclareParameter(this, "freshness.system_feedback_timeout_ms", 500);
     m_bms_feedback_timeout_ms = DeclareParameter(this, "freshness.bms_feedback_timeout_ms", 2500);
+    m_imu_feedback_timeout_ms = DeclareParameter(this, "freshness.imu_feedback_timeout_ms", 100);
+    m_rc_feedback_timeout_ms = DeclareParameter(this, "freshness.rc_feedback_timeout_ms", 250);
+
+    AutoLockConfig auto_lock_config;
+    auto_lock_config.m_enabled = DeclareParameter(this, "auto_lock.enabled", true);
+    auto_lock_config.m_delay_ms = DeclareParameter(this, "auto_lock.delay_ms", 3000);
+    auto_lock_config.m_cmd_filter_alpha =
+        DeclareParameter(this, "auto_lock.cmd_filter_alpha", 0.2);
+    auto_lock_config.m_cmd_zero_linear_threshold =
+        DeclareParameter(this, "auto_lock.cmd_zero_linear_threshold", 0.01);
+    auto_lock_config.m_cmd_zero_angular_threshold =
+        DeclareParameter(this, "auto_lock.cmd_zero_angular_threshold", 0.01);
+    auto_lock_config.m_feedback_linear_stop_threshold =
+        DeclareParameter(this, "auto_lock.feedback_linear_stop_threshold", 0.02);
+    auto_lock_config.m_feedback_angular_stop_threshold =
+        DeclareParameter(this, "auto_lock.feedback_angular_stop_threshold", 0.02);
+    auto_lock_config.m_auto_unlock_on_cmd =
+        DeclareParameter(this, "auto_lock.auto_unlock_on_cmd", true);
+    m_auto_lock_controller.Configure(auto_lock_config);
 }
 
 void ChassisRosDriverNode::SetupRosInterfaces() {
@@ -165,6 +238,8 @@ void ChassisRosDriverNode::SetupRosInterfaces() {
         CreatePublisher<rosmsg::ServoMotorArray>(this, "~/servo_motors", 10);
     m_servo_motor_status_publisher =
         CreatePublisher<rosmsg::ServoMotorStatusArray>(this, "~/servo_motor_status", 10);
+    m_imu_publisher = CreatePublisher<rosmsg::Imu>(this, "~/imu", 10);
+    m_rc_status_publisher = CreatePublisher<rosmsg::RcStatus>(this, "~/rc_status", 10);
     m_can_frame_stats_publisher =
         CreatePublisher<rosmsg::CanFrameStatsArray>(this, "~/can_frame_stats", 5);
 
@@ -209,6 +284,8 @@ void ChassisRosDriverNode::SetupRosInterfaces() {
         PublishDriveMotorStatus();
         PublishServoMotorStatus();
     });
+    m_imu_timer = CreateTimer(this, PeriodFromHz(m_imu_hz), [this]() { PublishImu(); });
+    m_rc_timer = CreateTimer(this, PeriodFromHz(m_rc_hz), [this]() { PublishRcStatus(); });
     m_frame_stats_timer =
         CreateTimer(this, PeriodFromHz(m_frame_stats_hz), [this]() { PublishCanFrameStats(); });
 
@@ -223,86 +300,44 @@ void ChassisRosDriverNode::SetupRosInterfaces() {
 
 void ChassisRosDriverNode::SetupSdkCallbacks() {
     m_sdk.SetMotionFeedbackCallback([this](const masc_chassis_can_sdk::MotionFeedback &feedback) {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        m_motion_feedback.m_data = feedback;
-        m_motion_feedback.m_stamp = Now(this);
-        m_motion_feedback.m_valid = true;
-        m_motion_feedback.m_sequence++;
+        m_feedback_cache.SetMotionFeedback(feedback, Now(this));
     });
     m_sdk.SetSystemFeedbackCallback([this](const masc_chassis_can_sdk::SystemFeedback &feedback) {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        m_system_feedback.m_data = feedback;
-        m_system_feedback.m_stamp = Now(this);
-        m_system_feedback.m_valid = true;
-        m_system_feedback.m_sequence++;
+        m_feedback_cache.SetSystemFeedback(feedback, Now(this));
     });
     m_sdk.SetMotionModeFeedbackCallback(
         [this](const masc_chassis_can_sdk::MotionModeFeedback &feedback) {
-            std::lock_guard<std::mutex> lock(m_cache_mutex);
-            m_motion_mode_feedback.m_data = feedback;
-            m_motion_mode_feedback.m_stamp = Now(this);
-            m_motion_mode_feedback.m_valid = true;
-            m_motion_mode_feedback.m_sequence++;
+            m_feedback_cache.SetMotionModeFeedback(feedback, Now(this));
         });
     m_sdk.SetBmsBasicFeedbackCallback(
         [this](const masc_chassis_can_sdk::BmsBasicFeedback &feedback) {
-            std::lock_guard<std::mutex> lock(m_cache_mutex);
-            m_bms_basic_feedback.m_data = feedback;
-            m_bms_basic_feedback.m_stamp = Now(this);
-            m_bms_basic_feedback.m_valid = true;
-            m_bms_basic_feedback.m_sequence++;
+            m_feedback_cache.SetBmsBasicFeedback(feedback, Now(this));
         });
     m_sdk.SetBmsFaultFeedbackCallback(
         [this](const masc_chassis_can_sdk::BmsFaultFeedback &feedback) {
-            std::lock_guard<std::mutex> lock(m_cache_mutex);
-            m_bms_fault_feedback.m_data = feedback;
-            m_bms_fault_feedback.m_stamp = Now(this);
-            m_bms_fault_feedback.m_valid = true;
-            m_bms_fault_feedback.m_sequence++;
+            m_feedback_cache.SetBmsFaultFeedback(feedback, Now(this));
         });
     m_sdk.SetPowerWheelFeedbackCallback(
         [this](const masc_chassis_can_sdk::PowerWheelFeedback &feedback) {
-            if (feedback.m_index >= m_power_wheel_feedback.size()) return;
-            std::lock_guard<std::mutex> lock(m_cache_mutex);
-            auto &cache = m_power_wheel_feedback[feedback.m_index];
-            cache.m_data = feedback;
-            cache.m_stamp = Now(this);
-            cache.m_valid = true;
-            cache.m_sequence++;
-            m_drive_motors_sequence++;
+            m_feedback_cache.SetPowerWheelFeedback(feedback, Now(this));
         });
     m_sdk.SetPowerWheelDriverFeedbackCallback(
         [this](const masc_chassis_can_sdk::PowerWheelDriverFeedback &feedback) {
-            if (feedback.m_index >= m_power_wheel_driver_feedback.size()) return;
-            std::lock_guard<std::mutex> lock(m_cache_mutex);
-            auto &cache = m_power_wheel_driver_feedback[feedback.m_index];
-            cache.m_data = feedback;
-            cache.m_stamp = Now(this);
-            cache.m_valid = true;
-            cache.m_sequence++;
-            m_drive_motor_status_sequence++;
+            m_feedback_cache.SetPowerWheelDriverFeedback(feedback, Now(this));
         });
     m_sdk.SetServoFeedbackCallback([this](const masc_chassis_can_sdk::ServoFeedback &feedback) {
-        if (feedback.m_index >= m_servo_feedback.size()) return;
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        auto &cache = m_servo_feedback[feedback.m_index];
-        cache.m_data = feedback;
-        cache.m_stamp = Now(this);
-        cache.m_valid = true;
-        cache.m_sequence++;
-        m_servo_motors_sequence++;
+        m_feedback_cache.SetServoFeedback(feedback, Now(this));
     });
     m_sdk.SetServoDriverFeedbackCallback(
         [this](const masc_chassis_can_sdk::ServoDriverFeedback &feedback) {
-            if (feedback.m_index >= m_servo_driver_feedback.size()) return;
-            std::lock_guard<std::mutex> lock(m_cache_mutex);
-            auto &cache = m_servo_driver_feedback[feedback.m_index];
-            cache.m_data = feedback;
-            cache.m_stamp = Now(this);
-            cache.m_valid = true;
-            cache.m_sequence++;
-            m_servo_motor_status_sequence++;
+            m_feedback_cache.SetServoDriverFeedback(feedback, Now(this));
         });
+    m_sdk.SetImuFeedbackCallback([this](const masc_chassis_can_sdk::ImuFeedback &feedback) {
+        m_feedback_cache.SetImuFeedback(feedback, Now(this));
+    });
+    m_sdk.SetRcFeedbackCallback([this](const masc_chassis_can_sdk::RcFeedback &feedback) {
+        m_feedback_cache.SetRcFeedback(feedback, Now(this));
+    });
 }
 
 void ChassisRosDriverNode::StartConnectThread() {
@@ -372,6 +407,7 @@ void ChassisRosDriverNode::CmdVelStampedCallback(const rosmsg::TwistStamped &msg
 
 void ChassisRosDriverNode::CommandTimerCallback() {
     if (!m_sdk.IsConnected()) {
+        m_auto_lock_controller.Reset();
         return;
     }
 
@@ -385,16 +421,53 @@ void ChassisRosDriverNode::CommandTimerCallback() {
         has_command = m_has_cmd_vel;
     }
 
-    const auto command = m_command_filter.BuildCommand(twist, has_command, stamp, Now(this));
-    m_sdk.SetMotionCommand(command);
+    const auto now = Now(this);
+    auto command = m_command_filter.BuildCommand(twist, has_command, stamp, now);
+    const auto auto_lock_result = m_auto_lock_controller.Update(BuildAutoLockInput(command, now));
+    SendAutoLockMotionModeRequest(auto_lock_result);
+    m_sdk.SetMotionCommand(auto_lock_result.m_command);
+}
+
+AutoLockUpdateInput ChassisRosDriverNode::BuildAutoLockInput(
+    const masc_chassis_can_sdk::MotionCommand &command, const RosTime &now) const {
+    const auto motion = m_feedback_cache.GetMotionFeedback();
+    const auto mode = m_feedback_cache.GetMotionModeFeedback();
+    const auto system = m_feedback_cache.GetSystemFeedback();
+
+    AutoLockUpdateInput input;
+    input.m_command = command;
+    input.m_motion_mode_switch_supported = m_sdk.IsMotionModeSwitchSupported();
+    input.m_now = now;
+    if (motion.m_valid && !IsCacheStale(motion, m_motion_feedback_timeout_ms)) {
+        input.m_motion_feedback = motion.m_data;
+    }
+    if (mode.m_valid && !IsCacheStale(mode, m_system_feedback_timeout_ms)) {
+        input.m_motion_mode_feedback = mode.m_data;
+    }
+    if (system.m_valid && !IsCacheStale(system, m_system_feedback_timeout_ms)) {
+        input.m_comm_control_active = IsCommControlState(system.m_data.m_system_status);
+    }
+    return input;
+}
+
+void ChassisRosDriverNode::SendAutoLockMotionModeRequest(
+    const AutoLockUpdateResult &result) {
+    if (!result.m_motion_mode_request.has_value()) {
+        return;
+    }
+
+    const char *action = AutoLockActionName(result.m_action);
+    const bool sent = m_sdk.SendMotionMode(*result.m_motion_mode_request);
+    if (sent) {
+        MCHASSIS_INFO(this, "%s motion mode command sent", action);
+    } else {
+        MCHASSIS_WARN(this, "%s motion mode command failed", action);
+    }
+    m_auto_lock_controller.HandleMotionModeRequestResult(result.m_action, sent);
 }
 
 void ChassisRosDriverNode::PublishOdom() {
-    StampedCache<masc_chassis_can_sdk::MotionFeedback> motion;
-    {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        motion = m_motion_feedback;
-    }
+    const auto motion = m_feedback_cache.GetMotionFeedback();
 
     if (!motion.m_valid || IsCacheStale(motion, m_motion_feedback_timeout_ms)) {
         return;
@@ -412,13 +485,8 @@ void ChassisRosDriverNode::PublishOdom() {
 }
 
 void ChassisRosDriverNode::PublishChassisStatus() {
-    StampedCache<masc_chassis_can_sdk::SystemFeedback> system;
-    StampedCache<masc_chassis_can_sdk::MotionModeFeedback> mode;
-    {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        system = m_system_feedback;
-        mode = m_motion_mode_feedback;
-    }
+    const auto system = m_feedback_cache.GetSystemFeedback();
+    const auto mode = m_feedback_cache.GetMotionModeFeedback();
     if (system.m_sequence == m_last_chassis_status_system_sequence &&
         mode.m_sequence == m_last_chassis_status_mode_sequence) {
         return;
@@ -440,13 +508,8 @@ void ChassisRosDriverNode::PublishChassisStatus() {
 }
 
 void ChassisRosDriverNode::PublishBmsStatus() {
-    StampedCache<masc_chassis_can_sdk::BmsBasicFeedback> basic;
-    StampedCache<masc_chassis_can_sdk::BmsFaultFeedback> fault;
-    {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        basic = m_bms_basic_feedback;
-        fault = m_bms_fault_feedback;
-    }
+    const auto basic = m_feedback_cache.GetBmsBasicFeedback();
+    const auto fault = m_feedback_cache.GetBmsFaultFeedback();
     if (basic.m_sequence == m_last_bms_basic_sequence &&
         fault.m_sequence == m_last_bms_fault_sequence) {
         return;
@@ -491,123 +554,78 @@ void ChassisRosDriverNode::PublishCommStatus() {
         for (std::size_t i = 0; i < health.m_version_info->m_uuid.size(); ++i) {
             msg.chassis_uuid[i] = health.m_version_info->m_uuid[i];
         }
-        msg.chassis_hardware_version = health.m_version_info->m_hardware_version;
-        msg.chassis_software_version = health.m_version_info->m_software_version;
+        msg.system_software_hardware_version =
+            health.m_version_info->m_system_software_hardware_version;
+        msg.chassis_type_version = health.m_version_info->m_chassis_type_version;
         msg.chassis_protocol_version = health.m_version_info->m_protocol_version;
     }
     Publish(m_comm_status_publisher, msg);
 }
 
 void ChassisRosDriverNode::PublishDriveMotors() {
-    PowerWheelCache wheels;
-    std::uint64_t sequence = 0;
-    {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        wheels = m_power_wheel_feedback;
-        sequence = m_drive_motors_sequence;
-    }
-    if (sequence == m_last_drive_motors_published_sequence) {
-        return;
-    }
-
-    rosmsg::DriveMotorArray array_msg;
-    bool has_stamp = false;
-    RosTime latest_stamp = Now(this);
-    for (const auto &cache : wheels) {
-        if (!cache.m_valid) continue;
-        array_msg.motors.push_back(BuildDriveMotor(cache.m_stamp, cache.m_data));
-        UpdateLatestStamp(cache, &latest_stamp, &has_stamp);
-    }
-    if (!has_stamp) {
-        return;
-    }
-    array_msg.header = MakeHeader(has_stamp ? latest_stamp : Now(this));
-    Publish(m_drive_motors_publisher, array_msg);
-    m_last_drive_motors_published_sequence = sequence;
+    const auto snapshot = m_feedback_cache.GetPowerWheelFeedback();
+    PublishIndexedFeedbackArray<PowerWheelCache, rosmsg::DriveMotorArray>(
+        snapshot.m_cache, snapshot.m_sequence, &m_last_drive_motors_published_sequence,
+        m_drive_motors_publisher, this, [](rosmsg::DriveMotorArray *msg,
+           const StampedCache<masc_chassis_can_sdk::PowerWheelFeedback> &cache) {
+            msg->motors.push_back(BuildDriveMotor(cache.m_stamp, cache.m_data));
+        });
 }
 
 void ChassisRosDriverNode::PublishDriveMotorStatus() {
-    PowerWheelDriverCache drivers;
-    std::uint64_t sequence = 0;
-    {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        drivers = m_power_wheel_driver_feedback;
-        sequence = m_drive_motor_status_sequence;
-    }
-    if (sequence == m_last_drive_motor_status_published_sequence) {
-        return;
-    }
-
-    rosmsg::DriveMotorStatusArray array_msg;
-    bool has_stamp = false;
-    RosTime latest_stamp = Now(this);
-    for (const auto &cache : drivers) {
-        if (!cache.m_valid) continue;
-        array_msg.status.push_back(BuildDriveMotorStatus(cache.m_stamp, cache.m_data));
-        UpdateLatestStamp(cache, &latest_stamp, &has_stamp);
-    }
-    if (!has_stamp) {
-        return;
-    }
-    array_msg.header = MakeHeader(has_stamp ? latest_stamp : Now(this));
-    Publish(m_drive_motor_status_publisher, array_msg);
-    m_last_drive_motor_status_published_sequence = sequence;
+    const auto snapshot = m_feedback_cache.GetPowerWheelDriverFeedback();
+    PublishIndexedFeedbackArray<PowerWheelDriverCache, rosmsg::DriveMotorStatusArray>(
+        snapshot.m_cache, snapshot.m_sequence, &m_last_drive_motor_status_published_sequence,
+        m_drive_motor_status_publisher, this,
+        [](rosmsg::DriveMotorStatusArray *msg,
+           const StampedCache<masc_chassis_can_sdk::PowerWheelDriverFeedback> &cache) {
+            msg->status.push_back(BuildDriveMotorStatus(cache.m_stamp, cache.m_data));
+        });
 }
 
 void ChassisRosDriverNode::PublishServoMotors() {
-    ServoCache servos;
-    std::uint64_t sequence = 0;
-    {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        servos = m_servo_feedback;
-        sequence = m_servo_motors_sequence;
-    }
-    if (sequence == m_last_servo_motors_published_sequence) {
-        return;
-    }
-
-    rosmsg::ServoMotorArray array_msg;
-    bool has_stamp = false;
-    RosTime latest_stamp = Now(this);
-    for (const auto &cache : servos) {
-        if (!cache.m_valid) continue;
-        array_msg.motors.push_back(BuildServoMotor(cache.m_stamp, cache.m_data));
-        UpdateLatestStamp(cache, &latest_stamp, &has_stamp);
-    }
-    if (!has_stamp) {
-        return;
-    }
-    array_msg.header = MakeHeader(has_stamp ? latest_stamp : Now(this));
-    Publish(m_servo_motors_publisher, array_msg);
-    m_last_servo_motors_published_sequence = sequence;
+    const auto snapshot = m_feedback_cache.GetServoFeedback();
+    PublishIndexedFeedbackArray<ServoCache, rosmsg::ServoMotorArray>(
+        snapshot.m_cache, snapshot.m_sequence, &m_last_servo_motors_published_sequence,
+        m_servo_motors_publisher, this, [](rosmsg::ServoMotorArray *msg,
+           const StampedCache<masc_chassis_can_sdk::ServoFeedback> &cache) {
+            msg->motors.push_back(BuildServoMotor(cache.m_stamp, cache.m_data));
+        });
 }
 
 void ChassisRosDriverNode::PublishServoMotorStatus() {
-    ServoDriverCache drivers;
-    std::uint64_t sequence = 0;
-    {
-        std::lock_guard<std::mutex> lock(m_cache_mutex);
-        drivers = m_servo_driver_feedback;
-        sequence = m_servo_motor_status_sequence;
-    }
-    if (sequence == m_last_servo_motor_status_published_sequence) {
-        return;
-    }
+    const auto snapshot = m_feedback_cache.GetServoDriverFeedback();
+    PublishIndexedFeedbackArray<ServoDriverCache, rosmsg::ServoMotorStatusArray>(
+        snapshot.m_cache, snapshot.m_sequence, &m_last_servo_motor_status_published_sequence,
+        m_servo_motor_status_publisher, this,
+        [](rosmsg::ServoMotorStatusArray *msg,
+           const StampedCache<masc_chassis_can_sdk::ServoDriverFeedback> &cache) {
+            msg->status.push_back(BuildServoMotorStatus(cache.m_stamp, cache.m_data));
+        });
+}
 
-    rosmsg::ServoMotorStatusArray array_msg;
-    bool has_stamp = false;
-    RosTime latest_stamp = Now(this);
-    for (const auto &cache : drivers) {
-        if (!cache.m_valid) continue;
-        array_msg.status.push_back(BuildServoMotorStatus(cache.m_stamp, cache.m_data));
-        UpdateLatestStamp(cache, &latest_stamp, &has_stamp);
-    }
-    if (!has_stamp) {
+void ChassisRosDriverNode::PublishImu() {
+    const auto imu = m_feedback_cache.GetImuFeedback();
+    if (!imu.m_valid || IsCacheStale(imu, m_imu_feedback_timeout_ms)) {
         return;
     }
-    array_msg.header = MakeHeader(has_stamp ? latest_stamp : Now(this));
-    Publish(m_servo_motor_status_publisher, array_msg);
-    m_last_servo_motor_status_published_sequence = sequence;
+    if (imu.m_sequence == m_last_imu_sequence) {
+        return;
+    }
+    Publish(m_imu_publisher, BuildImu(imu.m_stamp, m_imu_frame_id, imu.m_data));
+    m_last_imu_sequence = imu.m_sequence;
+}
+
+void ChassisRosDriverNode::PublishRcStatus() {
+    const auto rc = m_feedback_cache.GetRcFeedback();
+    if (!rc.m_valid || IsCacheStale(rc, m_rc_feedback_timeout_ms)) {
+        return;
+    }
+    if (rc.m_sequence == m_last_rc_status_sequence) {
+        return;
+    }
+    Publish(m_rc_status_publisher, BuildRcStatus(rc.m_stamp, rc.m_data));
+    m_last_rc_status_sequence = rc.m_sequence;
 }
 
 void ChassisRosDriverNode::PublishCanFrameStats() {
@@ -647,6 +665,11 @@ void ChassisRosDriverNode::HandleSetMotionMode(
     if (!mode.has_value()) {
         response.success = false;
         response.message = "invalid motion mode";
+        return;
+    }
+    if (!m_sdk.IsMotionModeSwitchSupported()) {
+        response.success = false;
+        response.message = "motion mode switch is unsupported by this chassis type";
         return;
     }
     response.success = m_sdk.SendMotionMode(*mode);
@@ -712,6 +735,7 @@ std::vector<std::uint16_t> ChassisRosDriverNode::BuildTrackedCanIds() const {
         protocol::kMotionFeedbackId,     protocol::kSystemFeedbackId,
         protocol::kVersionFeedbackId,    protocol::kBmsBasicFeedbackId,
         protocol::kBmsFaultFeedbackId,   protocol::kMotionModeFeedbackId,
+        protocol::kImuFeedbackId,        protocol::kRcFeedbackId,
     };
     for (std::uint16_t id = protocol::kPowerWheelFeedbackBeginId;
          id <= protocol::kPowerWheelFeedbackEndId; ++id) {

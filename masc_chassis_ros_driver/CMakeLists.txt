@@ -32,6 +32,7 @@ if(MASC_CHASSIS_USE_ROS2)
     find_package(masc_chassis_can_sdk REQUIRED)
     find_package(masc_chassis_msgs REQUIRED)
     find_package(nav_msgs REQUIRED)
+    find_package(sensor_msgs REQUIRED)
     find_package(std_msgs REQUIRED)
     find_package(std_srvs REQUIRED)
     find_package(tf2 REQUIRED)
@@ -45,6 +46,7 @@ elseif(MASC_CHASSIS_USE_ROS1)
         masc_chassis_can_sdk
         masc_chassis_msgs
         nav_msgs
+        sensor_msgs
         roscpp
         std_msgs
         std_srvs
@@ -59,6 +61,7 @@ elseif(MASC_CHASSIS_USE_ROS1)
             masc_chassis_can_sdk
             masc_chassis_msgs
             nav_msgs
+            sensor_msgs
             roscpp
             std_msgs
             std_srvs
@@ -73,8 +76,10 @@ else()
 endif()
 
 set(MASC_CHASSIS_DRIVER_SOURCES
+    src/auto_lock_controller.cpp
     src/chassis_ros_driver_node.cpp
     src/command_filter.cpp
+    src/feedback_cache.cpp
     src/main.cpp
     src/odom_integrator.cpp
     src/ros_conversions.cpp
@@ -95,6 +100,7 @@ if(MASC_CHASSIS_USE_ROS2)
         geometry_msgs
         masc_chassis_msgs
         nav_msgs
+        sensor_msgs
         std_msgs
         std_srvs
         tf2

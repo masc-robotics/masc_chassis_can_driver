@@ -56,6 +56,10 @@ constexpr std::uint16_t kServoFeedbackEndId = 0x278;
 constexpr std::uint16_t kServoDriverFeedbackBeginId = 0x281;
 /// Last servo_driver_feedback CAN ID.
 constexpr std::uint16_t kServoDriverFeedbackEndId = 0x288;
+/// imu_feedback CAN ID.
+constexpr std::uint16_t kImuFeedbackId = 0x300;
+/// rc_feedback CAN ID.
+constexpr std::uint16_t kRcFeedbackId = 0x301;
 
 /// DLC values from the MASC Chassis CAN V10 source protocol.
 constexpr std::uint8_t kMotionControlCmdDlc = 0x08;
@@ -72,6 +76,8 @@ constexpr std::uint8_t kPowerWheelFeedbackDlc = 0x08;
 constexpr std::uint8_t kPowerWheelDriverFeedbackDlc = 0x08;
 constexpr std::uint8_t kServoFeedbackDlc = 0x05;
 constexpr std::uint8_t kServoDriverFeedbackDlc = 0x08;
+constexpr std::uint8_t kImuFeedbackDlc = 0x08;
+constexpr std::uint8_t kRcFeedbackDlc = 0x08;
 
 /// Returns true if can_id belongs to any V10 control or feedback frame known by the SDK.
 bool IsSupportedCanId(std::uint16_t can_id);
@@ -114,6 +120,10 @@ std::optional<PowerWheelDriverFeedback> ParsePowerWheelDriverFeedback(const CanF
 std::optional<ServoFeedback> ParseServoFeedback(const CanFrame &frame);
 /// Parses servo_driver_feedback (0x281-0x288) and fills the decoded index.
 std::optional<ServoDriverFeedback> ParseServoDriverFeedback(const CanFrame &frame);
+/// Parses imu_feedback (0x300).
+std::optional<ImuFeedback> ParseImuFeedback(const CanFrame &frame);
+/// Parses rc_feedback (0x301).
+std::optional<RcFeedback> ParseRcFeedback(const CanFrame &frame);
 
 /// Converts a CAN ID in [begin_id, end_id] to a zero-based range index.
 std::optional<std::size_t> GetRangeIndex(std::uint16_t can_id, std::uint16_t begin_id,

@@ -31,6 +31,8 @@ masc_chassis
 | `/masc_chassis/drive_motor_status` | `masc_chassis_msgs/DriveMotorStatusArray` | `10 Hz` | 驱动轮温度、驱动器故障 |
 | `/masc_chassis/servo_motors` | `masc_chassis_msgs/ServoMotorArray` | `50 Hz` | 舵机角度、电流、标定状态 |
 | `/masc_chassis/servo_motor_status` | `masc_chassis_msgs/ServoMotorStatusArray` | `10 Hz` | 舵机温度、驱动器故障 |
+| `/masc_chassis/imu` | `sensor_msgs/Imu` | `50 Hz` | IMU 姿态四元数 |
+| `/masc_chassis/rc_status` | `masc_chassis_msgs/RcStatus` | `20 Hz` | 遥控器通道原始值 |
 | `/masc_chassis/can_frame_stats` | `masc_chassis_msgs/CanFrameStatsArray` | `1 Hz` | 各 CAN ID 接收频率和解析统计 |
 
 如果修改节点名或 namespace，实际话题路径会随 ROS 命名空间规则变化。
@@ -55,22 +57,32 @@ ROS timer 只按配置频率检查缓存；如果 sequence 没有变化，就不
 消息的时间计算。驱动通过 command timer 周期调用 `sdk.SetMotionCommand()`，默认周期为
 `20 ms`。如果命令超过 `command.timeout_ms` 未更新，驱动会继续发送零目标。
 
+`auto_lock` 是停稳自动锁止功能。启用后，驱动在默认底盘模式下检测到命令低通后归零、
+`motion_control_feedback` 实际速度停稳，并持续超过 `auto_lock.delay_ms` 后，自动发送
+`MOTION_MODE_PARK`。该功能只对支持运动模式切换的 AWS/OMNI 大类底盘生效。
+`auto_lock.auto_unlock_on_cmd=true` 时，锁止后收到新的非零 `cmd_vel` 会先请求切回默认底盘模式，
+并在模式反馈确认前继续发送零目标。设置为 `false` 时，上层需要调用 `set_motion_mode`
+切回默认底盘模式。
+
 ## 服务话题
 
 | 服务 | 类型 | 说明 |
 |---|---|---|
-| `/masc_chassis/set_motion_mode` | `masc_chassis_msgs/SetMotionMode` | 切换运动模式 |
+| `/masc_chassis/set_motion_mode` | `masc_chassis_msgs/SetMotionMode` | 切换运动模式，仅 AWS/OMNI 大类（`0x60-0x7F` 或 `0x80-0x9F`）支持 |
 | `/masc_chassis/clear_fault` | `masc_chassis_msgs/ClearFault` | 清除指定故障 |
 | `/masc_chassis/calibrate_servo` | `masc_chassis_msgs/CalibrateServo` | 触发固件舵机自动标定 |
 
 服务在未连接 CAN 时返回 `success=false`。连接正常且 SDK 写入命令成功时返回
 `success=true`。服务响应只表示驱动是否发送了请求，执行结果需要通过反馈话题观察。
+如果 `system_version_feedback.chassis_type_version` 不在 `0x60-0x7F` 或 `0x80-0x9F` 范围内，
+`set_motion_mode` 会返回 `success=false`。`chassis_type_version=0xFF` 表示无底盘，也会返回
+`success=false`。
 
 ROS2 调用示例：
 
 ```bash
 ros2 service call /masc_chassis/set_motion_mode \
-  masc_chassis_msgs/srv/SetMotionMode "{motion_mode: 1}"
+  masc_chassis_msgs/srv/SetMotionMode "{motion_mode: 0}"
 
 ros2 service call /masc_chassis/clear_fault \
   masc_chassis_msgs/srv/ClearFault "{fault_id: 0}"
@@ -82,7 +94,7 @@ ros2 service call /masc_chassis/calibrate_servo \
 ROS1 调用示例：
 
 ```bash
-rosservice call /masc_chassis/set_motion_mode "motion_mode: 1"
+rosservice call /masc_chassis/set_motion_mode "motion_mode: 0"
 rosservice call /masc_chassis/clear_fault "fault_id: 0"
 rosservice call /masc_chassis/calibrate_servo "servo_id: 0"
 ```
@@ -90,11 +102,13 @@ rosservice call /masc_chassis/calibrate_servo "servo_id: 0"
 ## 运动模式
 
 `SetMotionMode.motion_mode` 使用 `masc_chassis_msgs/SetMotionMode` 中的常量：
+该服务只对 AWS/OMNI 大类（`0x60-0x7F` 或 `0x80-0x9F`）的底盘开放；
+`CHASSIS_TYPE_NONE=0xFF` 不支持该服务。
 
 | 值 | 名称 | 说明 |
 |---|---|---|
-| `0` | `MOTION_MODE_PARK` | 停车 |
-| `1` | `MOTION_MODE_FOUR_WHEEL_STEER` | 四轮转向 |
+| `0` | `MOTION_MODE_DEFAULT_CHASSIS` | 默认底盘模式 |
+| `1` | `MOTION_MODE_PARK` | 驻车 |
 | `2` | `MOTION_MODE_ACKERMANN` | 阿克曼 |
 | `3` | `MOTION_MODE_SPIN` | 原地旋转 |
 | `4` | `MOTION_MODE_LATERAL` | 横移 |
@@ -117,6 +131,18 @@ SDK callback 进入 ROS driver 时立即调用 ROS `Now()` 打时间戳并写入
 ### ServoMotor
 
 SDK 中舵机角度按 degree 解析，ROS 话题 `ServoMotor.angle` 发布为 rad。
+
+### sensor_msgs/Imu
+
+SDK 中 IMU 姿态角按 degree 解析，ROS 话题 `/masc_chassis/imu` 使用标准
+`sensor_msgs/Imu` 发布。驱动将 SDK 中的 roll/pitch/yaw 转换为 `orientation` 四元数；
+`angular_velocity` 和 `linear_acceleration` 当前协议未提供，因此 covariance 首项置为 `-1`。
+IMU 温度不属于 `sensor_msgs/Imu` 字段，当前只保留在 SDK 解析数据中。
+
+### RcStatus
+
+`RcStatus.online` 表示遥控器在线状态。`RcStatus.channels` 发布遥控器 `CH0-CH6` 原始值，
+范围 `-100~100`。驱动不解释每个通道的业务含义。
 
 ### BmsStatus
 
@@ -164,6 +190,19 @@ ROS2 参数文件使用：
 | `command.max_angular_z` | `2.0` | z 轴角速度限幅，单位 `rad/s` |
 | `command.max_steering_angle` | `2.0` | 预留转向角限幅，单位 `rad` |
 
+### 停稳自动锁止参数
+
+| 参数 | 默认值 | 说明 |
+|---|---:|---|
+| `auto_lock.enabled` | `true` | 是否启用停稳自动锁止 |
+| `auto_lock.delay_ms` | `3000` | 命令和反馈都停稳后，等待多久切换到驻车模式 |
+| `auto_lock.cmd_filter_alpha` | `0.2` | 自动锁止判定用命令低通系数，不改变实际发送命令 |
+| `auto_lock.cmd_zero_linear_threshold` | `0.01` | 低通后线速度吸附为零的阈值，单位 `m/s` |
+| `auto_lock.cmd_zero_angular_threshold` | `0.01` | 低通后角速度/转向角吸附为零的阈值，单位 `rad/s` / `rad` |
+| `auto_lock.feedback_linear_stop_threshold` | `0.02` | 反馈线速度停稳阈值，单位 `m/s` |
+| `auto_lock.feedback_angular_stop_threshold` | `0.02` | 反馈角速度停稳阈值，单位 `rad/s` |
+| `auto_lock.auto_unlock_on_cmd` | `true` | 锁止后收到非零命令时，是否自动切回默认底盘模式 |
+
 ### 里程计参数
 
 | 参数 | 默认值 | 说明 |
@@ -173,6 +212,12 @@ ROS2 参数文件使用：
 | `odom.publish_tf` | `false` | 是否发布 `odom -> base_link` TF |
 | `odom.linear_scale` | `1.0` | 里程计线速度比例 |
 | `odom.angular_scale` | `1.0` | 里程计角速度比例 |
+
+### IMU 参数
+
+| 参数 | 默认值 | 说明 |
+|---|---:|---|
+| `imu.frame_id` | `imu_link` | `/masc_chassis/imu` 的 header frame_id |
 
 ### 发布频率参数
 
@@ -185,6 +230,8 @@ ROS2 参数文件使用：
 | `publish_rate.chassis_status_hz` | `10.0` | chassis status 最高检查频率 |
 | `publish_rate.motor_hz` | `50.0` | 电机实时反馈最高检查频率 |
 | `publish_rate.motor_status_hz` | `10.0` | 电机状态最高检查频率 |
+| `publish_rate.imu_hz` | `50.0` | IMU 状态最高检查频率 |
+| `publish_rate.rc_hz` | `20.0` | 遥控器状态最高检查频率 |
 | `publish_rate.bms_hz` | `1.0` | BMS 最高检查频率 |
 | `publish_rate.comm_hz` | `1.0` | 通讯状态发布频率 |
 | `publish_rate.frame_stats_hz` | `1.0` | CAN 帧统计发布频率 |
@@ -196,6 +243,8 @@ ROS2 参数文件使用：
 | `freshness.motion_feedback_timeout_ms` | `200` | motion feedback 超时判定 |
 | `freshness.system_feedback_timeout_ms` | `500` | system/motion mode feedback 超时判定 |
 | `freshness.bms_feedback_timeout_ms` | `2500` | BMS feedback 超时判定 |
+| `freshness.imu_feedback_timeout_ms` | `100` | IMU feedback 超时判定 |
+| `freshness.rc_feedback_timeout_ms` | `250` | RC feedback 超时判定 |
 
 ## 调试接口
 

@@ -9,7 +9,7 @@ This document defines the first SDK implementation boundary for MASC Chassis CAN
 The SDK follows the API documents in:
 
 ```text
-/home/owen/workspaces/lingao_ros2_ws/.dev/masc_chassis/apis
+/home/owen/workspaces/lingao_ros2_ws/.dev/masc_chassis/can_apis
 ```
 
 `protocol_design_draft.md` is treated as a future protocol reference only. It is not the implementation source for SDK v0.1.
@@ -50,8 +50,13 @@ SDK v0.1 implements frame packing/unpacking for the current V10 protocol frames:
 | BMS Feedback | `bms_basic_feedback (0x206)`, `bms_fault_feedback (0x207)` |
 | Power Wheel Feedback | `power_wheel_feedback (0x251-0x258)`, `power_wheel_driver_feedback (0x261-0x268)` |
 | Servo Feedback | `servo_feedback (0x271-0x278)`, `servo_driver_feedback (0x281-0x288)` |
+| Sensor/Operator Feedback | `imu_feedback (0x300)`, `rc_feedback (0x301)` |
 
 Typed outgoing CAN frames are sent with the DLC defined by the source protocol.
+`motion_mode_switch_cmd (0x110)` and `motion_mode_feedback (0x220)` are optional
+chassis-type capabilities. SDK typed APIs should expose them only when
+`system_version_feedback.chassis_type_version` is in the AWS/OMNI family ranges
+`0x60-0x7F` or `0x80-0x9F`.
 
 Incoming frames should be accepted only when:
 
@@ -76,6 +81,8 @@ The current source protocol uses these DLC values:
 | `power_wheel_driver_feedback (0x261-0x268)` | 8 |
 | `servo_feedback (0x271-0x278)` | 5 |
 | `servo_driver_feedback (0x281-0x288)` | 8 |
+| `imu_feedback (0x300)` | 8 |
+| `rc_feedback (0x301)` | 8 |
 
 ## Parser Reuse
 
@@ -115,6 +122,7 @@ bool Connect();
 void Disconnect();
 bool IsConnected() const;
 std::optional<VersionInfo> GetVersionInfo() const;
+bool IsMotionModeSwitchSupported() const;
 
 bool SetMotionCommand(const MotionCommand& command);
 bool SendMotionCommandOnce(const MotionCommand& command);
@@ -127,10 +135,13 @@ std::optional<MotionFeedback> GetMotionFeedback() const;
 std::optional<SystemFeedback> GetSystemFeedback() const;
 std::optional<BmsBasicFeedback> GetBmsBasicFeedback() const;
 std::optional<BmsFaultFeedback> GetBmsFaultFeedback() const;
+std::optional<MotionModeFeedback> GetMotionModeFeedback() const;
 std::optional<PowerWheelFeedback> GetPowerWheelFeedback(size_t index) const;
 std::optional<ServoFeedback> GetServoFeedback(size_t index) const;
 std::optional<PowerWheelDriverFeedback> GetPowerWheelDriverFeedback(size_t index) const;
 std::optional<ServoDriverFeedback> GetServoDriverFeedback(size_t index) const;
+std::optional<ImuFeedback> GetImuFeedback() const;
+std::optional<RcFeedback> GetRcFeedback() const;
 HealthSnapshot GetHealthSnapshot() const;
 std::optional<FrameStats> GetFrameStats(uint16_t can_id) const;
 
@@ -159,13 +170,16 @@ The SDK stores the decoded `system_version_feedback (0x205)` information once:
 ```cpp
 struct VersionInfo {
   std::array<uint8_t, 5> uuid{};
-  uint8_t hardware_version = 0;
-  uint8_t software_version = 0;
+  uint8_t system_software_hardware_version = 0;
+  uint8_t chassis_type_version = 0;
   uint8_t protocol_version = 0;
 };
 ```
 
 No separate version feedback callback is required in v0.1. Upper layers can read the cached value with `GetVersionInfo()`.
+The SDK also provides `IsMotionModeSwitchSupported()`, which returns true only when
+`chassis_type_version` is in `0x60-0x7F` or `0x80-0x9F`. It returns false for
+`chassis_type_version=0xFF`, which means no chassis.
 
 If no valid matching `system_version_feedback (0x205)` arrives before `connect_timeout_ms`,
 `connect()` returns false and records the failure in `HealthSnapshot`.
@@ -212,11 +226,13 @@ Recommended default freshness thresholds:
 | `system_info_feedback (0x204)` | System status/fault | 250 ms |
 | `system_version_feedback (0x205)` | Version info | 250 ms |
 | `bms_basic_feedback (0x206)`, `bms_fault_feedback (0x207)` | BMS feedback | 2500 ms |
-| `motion_mode_feedback (0x220)` | Motion mode feedback | 250 ms |
+| `motion_mode_feedback (0x220)` | Motion mode feedback, supported chassis only | 250 ms |
 | `power_wheel_feedback (0x251-0x258)` | Power wheel feedback | 100 ms |
 | `power_wheel_driver_feedback (0x261-0x268)` | Power wheel driver feedback | 500 ms |
 | `servo_feedback (0x271-0x278)` | Servo feedback | 100 ms |
 | `servo_driver_feedback (0x281-0x288)` | Servo driver feedback | 500 ms |
+| `imu_feedback (0x300)` | IMU attitude and temperature feedback | 100 ms |
+| `rc_feedback (0x301)` | RC online state and raw channel feedback | 250 ms |
 
 Recommended upper-layer responsibilities:
 
@@ -266,10 +282,14 @@ Recommended callbacks:
 ```cpp
 using MotionFeedbackCallback = std::function<void(const MotionFeedback&)>;
 using SystemFeedbackCallback = std::function<void(const SystemFeedback&)>;
+using ImuFeedbackCallback = std::function<void(const ImuFeedback&)>;
+using RcFeedbackCallback = std::function<void(const RcFeedback&)>;
 using HealthCallback = std::function<void(const HealthSnapshot&)>;
 
 void SetMotionFeedbackCallback(MotionFeedbackCallback callback);
 void SetSystemFeedbackCallback(SystemFeedbackCallback callback);
+void SetImuFeedbackCallback(ImuFeedbackCallback callback);
+void SetRcFeedbackCallback(RcFeedbackCallback callback);
 void SetHealthCallback(HealthCallback callback);
 ```
 

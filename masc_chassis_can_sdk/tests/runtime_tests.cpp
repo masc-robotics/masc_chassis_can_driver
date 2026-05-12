@@ -93,11 +93,13 @@ private:
     std::string m_last_error;
 };
 
-CanFrame MakeVersionFrame(std::uint8_t protocol_version) {
+CanFrame MakeVersionFrame(std::uint8_t protocol_version,
+                          std::uint8_t chassis_type_version = 0x60) {
     CanFrame frame;
     frame.m_id = chassis_protocol::kVersionFeedbackId;
     frame.m_dlc = kCanDlc;
-    frame.m_data = {0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x20, protocol_version};
+    frame.m_data = {0x01, 0x02, 0x03, 0x04,
+                    0x05, 0x10, chassis_type_version, protocol_version};
     return frame;
 }
 
@@ -117,21 +119,51 @@ CanFrame MakeRawFrame(std::uint16_t can_id) {
     return frame;
 }
 
+CanFrame MakeImuFrame() {
+    CanFrame frame;
+    frame.m_id = chassis_protocol::kImuFeedbackId;
+    frame.m_dlc = chassis_protocol::kImuFeedbackDlc;
+    frame.m_data = {0xE8, 0x03, 0x18, 0xFC, 0xFA, 0x00, 0xFB, 0x00};
+    return frame;
+}
+
+CanFrame MakeRcFrame() {
+    CanFrame frame;
+    frame.m_id = chassis_protocol::kRcFeedbackId;
+    frame.m_dlc = chassis_protocol::kRcFeedbackDlc;
+    frame.m_data = {0x01, 0x9C, 0xCE, 0x00, 0x32, 0x64, 0xFF, 0x01};
+    return frame;
+}
+
 void TestConnectSuccessAndCallback() {
     auto transport = std::make_unique<MockTransport>();
     auto *transport_ptr = transport.get();
     ChassisSdk sdk(std::move(transport));
 
     int callback_count = 0;
+    int imu_callback_count = 0;
+    int rc_callback_count = 0;
     sdk.SetMotionFeedbackCallback([&callback_count](const MotionFeedback &feedback) {
         assert(feedback.m_current_linear_x_mps == 0.5);
         callback_count++;
+    });
+    sdk.SetImuFeedbackCallback([&imu_callback_count](const ImuFeedback &feedback) {
+        assert(feedback.m_temperature_deg_c > 25.09);
+        assert(feedback.m_temperature_deg_c < 25.11);
+        imu_callback_count++;
+    });
+    sdk.SetRcFeedbackCallback([&rc_callback_count](const RcFeedback &feedback) {
+        assert(feedback.m_online);
+        assert(feedback.m_channels[0] == -100);
+        rc_callback_count++;
     });
 
     std::thread producer([transport_ptr]() {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         transport_ptr->PushRx(MakeVersionFrame(kProtocolVersionV10));
         transport_ptr->PushRx(MakeMotionFrame());
+        transport_ptr->PushRx(MakeImuFrame());
+        transport_ptr->PushRx(MakeRcFrame());
     });
 
     CanConfig config;
@@ -144,7 +176,11 @@ void TestConnectSuccessAndCallback() {
     assert(version.has_value());
     assert(version->m_protocol_version == kProtocolVersionV10);
     assert(sdk.GetMotionFeedback().has_value());
+    assert(sdk.GetImuFeedback().has_value());
+    assert(sdk.GetRcFeedback().has_value());
     assert(callback_count == 1);
+    assert(imu_callback_count == 1);
+    assert(rc_callback_count == 1);
 
     sdk.Disconnect();
     producer.join();
@@ -240,6 +276,57 @@ void TestSendRawFrame() {
     producer.join();
 }
 
+void TestMotionModeSupportByChassisType() {
+    auto transport = std::make_unique<MockTransport>();
+    auto *transport_ptr = transport.get();
+    ChassisSdk sdk(std::move(transport));
+
+    std::thread producer([transport_ptr]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        transport_ptr->PushRx(MakeVersionFrame(kProtocolVersionV10, 0x81));
+    });
+
+    CanConfig config;
+    config.m_connect_timeout_ms = 500;
+    config.m_motion_command_period_ms = 1000;
+    assert(sdk.Configure(config));
+    assert(sdk.Connect());
+    assert(sdk.IsMotionModeSwitchSupported());
+    assert(sdk.SendMotionMode(MotionMode::Park));
+
+    CanFrame tx_frame;
+    bool saw_mode_frame = false;
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        if (transport_ptr->WaitForTx(&tx_frame, 50) &&
+            tx_frame.m_id == chassis_protocol::kModeSwitchCmdId) {
+            saw_mode_frame = true;
+            assert(tx_frame.m_data[0] == 0x01);
+            break;
+        }
+    }
+    assert(saw_mode_frame);
+
+    sdk.Disconnect();
+    producer.join();
+
+    auto unsupported_transport = std::make_unique<MockTransport>();
+    auto *unsupported_transport_ptr = unsupported_transport.get();
+    ChassisSdk unsupported_sdk(std::move(unsupported_transport));
+
+    std::thread unsupported_producer([unsupported_transport_ptr]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        unsupported_transport_ptr->PushRx(MakeVersionFrame(kProtocolVersionV10, 0x20));
+    });
+
+    assert(unsupported_sdk.Configure(config));
+    assert(unsupported_sdk.Connect());
+    assert(!unsupported_sdk.IsMotionModeSwitchSupported());
+    assert(!unsupported_sdk.SendMotionMode(MotionMode::Park));
+
+    unsupported_sdk.Disconnect();
+    unsupported_producer.join();
+}
+
 void TestMotionCommandTimeoutZeroing() {
     auto transport = std::make_unique<MockTransport>();
     auto *transport_ptr = transport.get();
@@ -289,6 +376,7 @@ int main() {
     TestRawFrameCallbackForUnsupportedFrame();
     TestConnectVersionMismatch();
     TestSendRawFrame();
+    TestMotionModeSupportByChassisType();
     TestMotionCommandTimeoutZeroing();
     return 0;
 }

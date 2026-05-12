@@ -4,19 +4,20 @@
  */
 #pragma once
 
-#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
-#include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include <tf2_ros/transform_broadcaster.h>
 
 #include "masc_chassis_can_sdk/chassis_sdk.hpp"
+#include "masc_chassis_ros_driver/auto_lock_controller.hpp"
 #include "masc_chassis_ros_driver/command_filter.hpp"
+#include "masc_chassis_ros_driver/feedback_cache.hpp"
 #include "masc_chassis_ros_driver/odom_integrator.hpp"
 #include "masc_chassis_ros_driver/ros_api.hpp"
 #include "masc_chassis_ros_driver/ros_conversions.hpp"
@@ -43,14 +44,6 @@ enum class FailReason : std::uint8_t {
     Unknown,
 };
 
-template <typename T>
-struct StampedCache {
-    T m_data;
-    RosTime m_stamp;
-    bool m_valid = false;
-    std::uint64_t m_sequence = 0;
-};
-
 class ChassisRosDriverNode : public RosNodeBase {
 public:
 #if defined(MASC_CHASSIS_USE_ROS2)
@@ -61,18 +54,6 @@ public:
     ~ChassisRosDriverNode() override;
 
 private:
-    using PowerWheelCache =
-        std::array<StampedCache<masc_chassis_can_sdk::PowerWheelFeedback>,
-                   masc_chassis_can_sdk::kMaxIndexedDevices>;
-    using PowerWheelDriverCache =
-        std::array<StampedCache<masc_chassis_can_sdk::PowerWheelDriverFeedback>,
-                   masc_chassis_can_sdk::kMaxIndexedDevices>;
-    using ServoCache = std::array<StampedCache<masc_chassis_can_sdk::ServoFeedback>,
-                                  masc_chassis_can_sdk::kMaxIndexedDevices>;
-    using ServoDriverCache =
-        std::array<StampedCache<masc_chassis_can_sdk::ServoDriverFeedback>,
-                   masc_chassis_can_sdk::kMaxIndexedDevices>;
-
     void Initialize();
     void LoadParameters();
     void SetupRosInterfaces();
@@ -84,6 +65,9 @@ private:
     void CmdVelCallback(const rosmsg::Twist &msg);
     void CmdVelStampedCallback(const rosmsg::TwistStamped &msg);
     void CommandTimerCallback();
+    AutoLockUpdateInput BuildAutoLockInput(const masc_chassis_can_sdk::MotionCommand &command,
+                                           const RosTime &now) const;
+    void SendAutoLockMotionModeRequest(const AutoLockUpdateResult &result);
     void PublishOdom();
     void PublishChassisStatus();
     void PublishBmsStatus();
@@ -92,6 +76,8 @@ private:
     void PublishDriveMotorStatus();
     void PublishServoMotors();
     void PublishServoMotorStatus();
+    void PublishImu();
+    void PublishRcStatus();
     void PublishCanFrameStats();
 
     void HandleSetMotionMode(const rosmsg::SetMotionMode::Request &request,
@@ -120,20 +106,27 @@ private:
     masc_chassis_can_sdk::CanConfig m_can_config;
     CommandFilter m_command_filter;
     CommandFilterConfig m_command_filter_config;
+    AutoLockController m_auto_lock_controller;
     OdomIntegrator m_odom_integrator;
     OdomIntegratorConfig m_odom_config;
+    FeedbackCache m_feedback_cache;
 
     bool m_auto_reconnect = true;
     int m_reconnect_period_ms = 1000;
     int m_motion_feedback_timeout_ms = 200;
     int m_system_feedback_timeout_ms = 500;
     int m_bms_feedback_timeout_ms = 2500;
+    int m_imu_feedback_timeout_ms = 100;
+    int m_rc_feedback_timeout_ms = 250;
     bool m_stamped_control = false;
     bool m_publish_tf = false;
+    std::string m_imu_frame_id = "imu_link";
     double m_odom_hz = 100.0;
     double m_chassis_status_hz = 10.0;
     double m_motor_hz = 50.0;
     double m_motor_status_hz = 10.0;
+    double m_imu_hz = 50.0;
+    double m_rc_hz = 20.0;
     double m_bms_hz = 1.0;
     double m_comm_hz = 1.0;
     double m_frame_stats_hz = 1.0;
@@ -146,6 +139,8 @@ private:
     RosPublisher<rosmsg::DriveMotorStatusArray> m_drive_motor_status_publisher;
     RosPublisher<rosmsg::ServoMotorArray> m_servo_motors_publisher;
     RosPublisher<rosmsg::ServoMotorStatusArray> m_servo_motor_status_publisher;
+    RosPublisher<rosmsg::Imu> m_imu_publisher;
+    RosPublisher<rosmsg::RcStatus> m_rc_status_publisher;
     RosPublisher<rosmsg::CanFrameStatsArray> m_can_frame_stats_publisher;
 
     RosSubscription<rosmsg::Twist> m_cmd_vel_subscription;
@@ -161,20 +156,11 @@ private:
     RosTimer m_comm_timer;
     RosTimer m_motor_timer;
     RosTimer m_motor_status_timer;
+    RosTimer m_imu_timer;
+    RosTimer m_rc_timer;
     RosTimer m_frame_stats_timer;
 
     std::shared_ptr<tf2_ros::TransformBroadcaster> m_tf_broadcaster;
-
-    mutable std::mutex m_cache_mutex;
-    StampedCache<masc_chassis_can_sdk::MotionFeedback> m_motion_feedback;
-    StampedCache<masc_chassis_can_sdk::SystemFeedback> m_system_feedback;
-    StampedCache<masc_chassis_can_sdk::MotionModeFeedback> m_motion_mode_feedback;
-    StampedCache<masc_chassis_can_sdk::BmsBasicFeedback> m_bms_basic_feedback;
-    StampedCache<masc_chassis_can_sdk::BmsFaultFeedback> m_bms_fault_feedback;
-    PowerWheelCache m_power_wheel_feedback;
-    PowerWheelDriverCache m_power_wheel_driver_feedback;
-    ServoCache m_servo_feedback;
-    ServoDriverCache m_servo_driver_feedback;
 
     mutable std::mutex m_command_mutex;
     rosmsg::Twist m_latest_cmd_vel;
@@ -195,14 +181,12 @@ private:
     std::uint64_t m_last_chassis_status_mode_sequence = 0;
     std::uint64_t m_last_bms_basic_sequence = 0;
     std::uint64_t m_last_bms_fault_sequence = 0;
-    std::uint64_t m_drive_motors_sequence = 0;
     std::uint64_t m_last_drive_motors_published_sequence = 0;
-    std::uint64_t m_drive_motor_status_sequence = 0;
     std::uint64_t m_last_drive_motor_status_published_sequence = 0;
-    std::uint64_t m_servo_motors_sequence = 0;
     std::uint64_t m_last_servo_motors_published_sequence = 0;
-    std::uint64_t m_servo_motor_status_sequence = 0;
     std::uint64_t m_last_servo_motor_status_published_sequence = 0;
+    std::uint64_t m_last_imu_sequence = 0;
+    std::uint64_t m_last_rc_status_sequence = 0;
 };
 
 }  // namespace masc_chassis_ros_driver

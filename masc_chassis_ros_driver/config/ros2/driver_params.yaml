@@ -17,6 +17,16 @@
       max_angular_z: 2.0
       max_steering_angle: 2.0
 
+    auto_lock:
+      enabled: true
+      delay_ms: 3000
+      cmd_filter_alpha: 0.2
+      cmd_zero_linear_threshold: 0.01
+      cmd_zero_angular_threshold: 0.01
+      feedback_linear_stop_threshold: 0.02
+      feedback_angular_stop_threshold: 0.02
+      auto_unlock_on_cmd: true
+
     odom:
       frame_id: odom
       child_frame_id: base_link
@@ -24,11 +34,16 @@
       linear_scale: 1.0
       angular_scale: 1.0
 
+    imu:
+      frame_id: imu_link
+
     publish_rate:
       odom_hz: 100.0
       chassis_status_hz: 10.0
       motor_hz: 50.0
       motor_status_hz: 10.0
+      imu_hz: 50.0
+      rc_hz: 20.0
       bms_hz: 10.0
       comm_hz: 1.0
       frame_stats_hz: 1.0
@@ -37,3 +52,5 @@
       motion_feedback_timeout_ms: 200
       system_feedback_timeout_ms: 500
       bms_feedback_timeout_ms: 2500
+      imu_feedback_timeout_ms: 100
+      rc_feedback_timeout_ms: 250

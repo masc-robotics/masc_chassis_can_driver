@@ -5,6 +5,7 @@
 #include "masc_chassis_ros_driver/ros_conversions.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace masc_chassis_ros_driver {
@@ -14,6 +15,20 @@ constexpr double kPi = 3.14159265358979323846;
 
 bool HasBit(std::uint32_t value, std::uint8_t bit) {
     return (value & (1u << bit)) != 0u;
+}
+
+void FillQuaternionFromRollPitchYaw(double roll, double pitch, double yaw, rosmsg::Imu *msg) {
+    const double cr = std::cos(roll * 0.5);
+    const double sr = std::sin(roll * 0.5);
+    const double cp = std::cos(pitch * 0.5);
+    const double sp = std::sin(pitch * 0.5);
+    const double cy = std::cos(yaw * 0.5);
+    const double sy = std::sin(yaw * 0.5);
+
+    msg->orientation.w = cr * cp * cy + sr * sp * sy;
+    msg->orientation.x = sr * cp * cy - cr * sp * sy;
+    msg->orientation.y = cr * sp * cy + sr * cp * sy;
+    msg->orientation.z = cr * cp * sy - sr * sp * cy;
 }
 
 }  // namespace
@@ -28,10 +43,10 @@ rosmsg::Header MakeHeader(const RosTime &stamp, const std::string &frame_id) {
 std::optional<masc_chassis_can_sdk::MotionMode> ToSdkMotionMode(std::uint8_t mode) {
     using MotionMode = masc_chassis_can_sdk::MotionMode;
     switch (mode) {
+        case rosmsg::ChassisStatus::MOTION_MODE_DEFAULT_CHASSIS:
+            return MotionMode::DefaultChassis;
         case rosmsg::ChassisStatus::MOTION_MODE_PARK:
             return MotionMode::Park;
-        case rosmsg::ChassisStatus::MOTION_MODE_FOUR_WHEEL_STEER:
-            return MotionMode::FourWheelSteer;
         case rosmsg::ChassisStatus::MOTION_MODE_ACKERMANN:
             return MotionMode::Ackermann;
         case rosmsg::ChassisStatus::MOTION_MODE_SPIN:
@@ -47,10 +62,10 @@ std::optional<masc_chassis_can_sdk::MotionMode> ToSdkMotionMode(std::uint8_t mod
 
 std::uint8_t ToRosMotionMode(masc_chassis_can_sdk::MotionMode mode) {
     switch (mode) {
+        case masc_chassis_can_sdk::MotionMode::DefaultChassis:
+            return rosmsg::ChassisStatus::MOTION_MODE_DEFAULT_CHASSIS;
         case masc_chassis_can_sdk::MotionMode::Park:
             return rosmsg::ChassisStatus::MOTION_MODE_PARK;
-        case masc_chassis_can_sdk::MotionMode::FourWheelSteer:
-            return rosmsg::ChassisStatus::MOTION_MODE_FOUR_WHEEL_STEER;
         case masc_chassis_can_sdk::MotionMode::Ackermann:
             return rosmsg::ChassisStatus::MOTION_MODE_ACKERMANN;
         case masc_chassis_can_sdk::MotionMode::Spin:
@@ -60,7 +75,7 @@ std::uint8_t ToRosMotionMode(masc_chassis_can_sdk::MotionMode mode) {
         case masc_chassis_can_sdk::MotionMode::Diagonal:
             return rosmsg::ChassisStatus::MOTION_MODE_DIAGONAL;
     }
-    return rosmsg::ChassisStatus::MOTION_MODE_PARK;
+    return rosmsg::ChassisStatus::MOTION_MODE_DEFAULT_CHASSIS;
 }
 
 std::uint8_t ToRosServoCalibrationState(masc_chassis_can_sdk::ServoCalibrationState state) {
@@ -97,7 +112,7 @@ rosmsg::ChassisStatus BuildChassisStatus(
     rosmsg::ChassisStatus msg;
     msg.header = MakeHeader(stamp);
     msg.chassis_state = rosmsg::ChassisStatus::CHASSIS_STATE_UNKNOWN;
-    msg.current_motion_mode = rosmsg::ChassisStatus::MOTION_MODE_PARK;
+    msg.current_motion_mode = rosmsg::ChassisStatus::MOTION_MODE_DEFAULT_CHASSIS;
 
     if (system.has_value()) {
         msg.raw_chassis_state = system->m_system_status;
@@ -183,6 +198,28 @@ rosmsg::ServoMotorStatus BuildServoMotorStatus(
     msg.motor_temperature = feedback.m_motor_temperature_deg_c;
     msg.driver_temperature = feedback.m_driver_temperature_deg_c;
     msg.driver_fault = feedback.m_driver_fault;
+    return msg;
+}
+
+rosmsg::Imu BuildImu(const RosTime &stamp, const std::string &frame_id,
+                     const masc_chassis_can_sdk::ImuFeedback &feedback) {
+    rosmsg::Imu msg;
+    msg.header = MakeHeader(stamp, frame_id);
+    FillQuaternionFromRollPitchYaw(feedback.m_roll_rad, feedback.m_pitch_rad, feedback.m_yaw_rad,
+                                   &msg);
+    msg.angular_velocity_covariance[0] = -1.0;
+    msg.linear_acceleration_covariance[0] = -1.0;
+    return msg;
+}
+
+rosmsg::RcStatus BuildRcStatus(const RosTime &stamp,
+                               const masc_chassis_can_sdk::RcFeedback &feedback) {
+    rosmsg::RcStatus msg;
+    msg.header = MakeHeader(stamp);
+    msg.online = feedback.m_online;
+    for (std::size_t i = 0; i < feedback.m_channels.size(); ++i) {
+        msg.channels[i] = feedback.m_channels[i];
+    }
     return msg;
 }
 

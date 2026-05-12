@@ -149,6 +149,9 @@ bool ChassisSdk::SendMotionCommandOnce(const MotionCommand &command) {
 }
 
 bool ChassisSdk::SendMotionMode(MotionMode mode) {
+    if (!IsMotionModeSwitchSupported()) {
+        return false;
+    }
     return WriteCanFrame(chassis_protocol::PackMotionMode(mode));
 }
 
@@ -172,6 +175,15 @@ bool ChassisSdk::SendRawFrame(const CanFrame &frame) {
 std::optional<VersionInfo> ChassisSdk::GetVersionInfo() const {
     std::lock_guard<std::mutex> lock(m_mutex);
     return m_cache.m_version_info;
+}
+
+bool ChassisSdk::IsMotionModeSwitchSupported() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_cache.m_version_info.has_value()) {
+        return false;
+    }
+    return IsMotionModeSwitchSupportedChassisType(
+        m_cache.m_version_info->m_chassis_type_version);
 }
 
 std::optional<MotionFeedback> ChassisSdk::GetMotionFeedback() const {
@@ -232,6 +244,16 @@ std::optional<ServoDriverFeedback> ChassisSdk::GetServoDriverFeedback(std::size_
     return m_cache.m_servo_drivers[index];
 }
 
+std::optional<ImuFeedback> ChassisSdk::GetImuFeedback() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_cache.m_imu_feedback;
+}
+
+std::optional<RcFeedback> ChassisSdk::GetRcFeedback() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_cache.m_rc_feedback;
+}
+
 HealthSnapshot ChassisSdk::GetHealthSnapshot() const {
     std::lock_guard<std::mutex> lock(m_mutex);
     return m_cache.m_health;
@@ -289,6 +311,16 @@ void ChassisSdk::SetServoFeedbackCallback(ServoFeedbackCallback callback) {
 void ChassisSdk::SetServoDriverFeedbackCallback(ServoDriverFeedbackCallback callback) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_servo_driver_feedback_callback = std::move(callback);
+}
+
+void ChassisSdk::SetImuFeedbackCallback(ImuFeedbackCallback callback) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_imu_feedback_callback = std::move(callback);
+}
+
+void ChassisSdk::SetRcFeedbackCallback(RcFeedbackCallback callback) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_rc_feedback_callback = std::move(callback);
 }
 
 void ChassisSdk::SetRawFrameCallback(RawFrameCallback callback) {
@@ -511,6 +543,34 @@ void ChassisSdk::DispatchFrame(const CanFrame &frame) {
             }
             UpdateFrameStatsLocked(frame.m_id, true);
             callback = m_servo_driver_feedback_callback;
+        }
+        if (callback) {
+            callback(*feedback);
+        }
+        return;
+    }
+
+    if (auto feedback = chassis_protocol::ParseImuFeedback(frame); feedback.has_value()) {
+        ImuFeedbackCallback callback;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_cache.m_imu_feedback = feedback;
+            UpdateFrameStatsLocked(frame.m_id, true);
+            callback = m_imu_feedback_callback;
+        }
+        if (callback) {
+            callback(*feedback);
+        }
+        return;
+    }
+
+    if (auto feedback = chassis_protocol::ParseRcFeedback(frame); feedback.has_value()) {
+        RcFeedbackCallback callback;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_cache.m_rc_feedback = feedback;
+            UpdateFrameStatsLocked(frame.m_id, true);
+            callback = m_rc_feedback_callback;
         }
         if (callback) {
             callback(*feedback);

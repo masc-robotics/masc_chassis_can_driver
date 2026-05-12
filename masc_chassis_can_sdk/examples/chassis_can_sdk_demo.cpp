@@ -47,9 +47,10 @@ void PrintVersionInfo(const masc_chassis_can_sdk::VersionInfo &version_info) {
         std::cout << std::hex << std::setw(2) << std::setfill('0')
                   << static_cast<int>(version_info.m_uuid[index]);
     }
-    std::cout << std::dec << std::setfill(' ') << " hw="
-              << static_cast<int>(version_info.m_hardware_version) << " sw="
-              << static_cast<int>(version_info.m_software_version) << " proto=0x" << std::hex
+    std::cout << std::dec << std::setfill(' ') << " sys_sw_hw=0x" << std::hex
+              << static_cast<int>(version_info.m_system_software_hardware_version)
+              << " chassis_type=0x" << static_cast<int>(version_info.m_chassis_type_version)
+              << " proto=0x"
               << static_cast<int>(version_info.m_protocol_version) << std::dec << "\n";
 }
 
@@ -75,6 +76,25 @@ void PrintFeedbackSnapshot(masc_chassis_can_sdk::ChassisSdk *sdk) {
         std::cout << "battery soc=" << static_cast<int>(bms->m_battery_soc_percent)
                   << "% voltage=" << bms->m_battery_voltage_v
                   << " V current=" << bms->m_battery_current_a << " A\n";
+    }
+
+    const auto imu = sdk->GetImuFeedback();
+    if (imu.has_value()) {
+        std::cout << "imu pitch=" << imu->m_pitch_rad << " rad yaw=" << imu->m_yaw_rad
+                  << " rad roll=" << imu->m_roll_rad
+                  << " rad temp=" << imu->m_temperature_deg_c << " degC\n";
+    }
+
+    const auto rc = sdk->GetRcFeedback();
+    if (rc.has_value()) {
+        std::cout << "rc online=" << rc->m_online << " channels=";
+        for (std::size_t index = 0; index < rc->m_channels.size(); ++index) {
+            if (index != 0) {
+                std::cout << ",";
+            }
+            std::cout << static_cast<int>(rc->m_channels[index]);
+        }
+        std::cout << "\n";
     }
 
     const auto health = sdk->GetHealthSnapshot();
@@ -115,6 +135,8 @@ int main(int argc, char **argv) {
     // Callbacks run in the SDK receive dispatch path. Keep them lightweight.
     std::atomic_uint64_t motion_callback_count{0};
     std::atomic_uint64_t system_callback_count{0};
+    std::atomic_uint64_t imu_callback_count{0};
+    std::atomic_uint64_t rc_callback_count{0};
     sdk.SetMotionFeedbackCallback([&motion_callback_count](const auto &feedback) {
         (void)feedback;
         motion_callback_count++;
@@ -122,6 +144,14 @@ int main(int argc, char **argv) {
     sdk.SetSystemFeedbackCallback([&system_callback_count](const auto &feedback) {
         (void)feedback;
         system_callback_count++;
+    });
+    sdk.SetImuFeedbackCallback([&imu_callback_count](const auto &feedback) {
+        (void)feedback;
+        imu_callback_count++;
+    });
+    sdk.SetRcFeedbackCallback([&rc_callback_count](const auto &feedback) {
+        (void)feedback;
+        rc_callback_count++;
     });
 
     std::cout << "Opening " << can_interface
@@ -164,7 +194,9 @@ int main(int argc, char **argv) {
             std::cout << "\n--- SDK snapshot ---\n";
             PrintFeedbackSnapshot(&sdk);
             std::cout << "callbacks motion=" << motion_callback_count.load()
-                      << " system=" << system_callback_count.load() << "\n";
+                      << " system=" << system_callback_count.load()
+                      << " imu=" << imu_callback_count.load()
+                      << " rc=" << rc_callback_count.load() << "\n";
             last_print_time = now;
         }
 

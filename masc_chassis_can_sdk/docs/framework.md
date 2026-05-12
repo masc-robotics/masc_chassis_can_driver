@@ -63,6 +63,8 @@ The SDK public API should expose decoded domain structures:
 | `power_wheel_driver_feedback (0x261-0x268)` | `PowerWheelDriverFeedback` |
 | `servo_feedback (0x271-0x278)` | `ServoFeedback` |
 | `servo_driver_feedback (0x281-0x288)` | `ServoDriverFeedback` |
+| `imu_feedback (0x300)` | `ImuFeedback` |
+| `rc_feedback (0x301)` | `RcFeedback` |
 
 No public business API should require upper layers to decode raw bytes.
 
@@ -99,6 +101,8 @@ struct ChassisStateCache {
     std::optional<BmsBasicFeedback> m_bms_basic_feedback;
     std::optional<BmsFaultFeedback> m_bms_fault_feedback;
     std::optional<MotionModeFeedback> m_motion_mode_feedback;
+    std::optional<ImuFeedback> m_imu_feedback;
+    std::optional<RcFeedback> m_rc_feedback;
 
     std::array<std::optional<PowerWheelFeedback>, kMaxIndexedDevices> m_power_wheels;
     std::array<std::optional<PowerWheelDriverFeedback>, kMaxIndexedDevices> m_power_wheel_drivers;
@@ -125,6 +129,8 @@ power_wheel_feedback (0x251-0x258) -> ParsePowerWheelFeedback
 power_wheel_driver_feedback (0x261-0x268) -> ParsePowerWheelDriverFeedback
 servo_feedback (0x271-0x278) -> ParseServoFeedback
 servo_driver_feedback (0x281-0x288) -> ParseServoDriverFeedback
+imu_feedback (0x300) -> ParseImuFeedback
+rc_feedback (0x301) -> ParseRcFeedback
 ```
 
 After a parse succeeds:
