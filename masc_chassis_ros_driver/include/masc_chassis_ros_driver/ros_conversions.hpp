@@ -19,8 +19,7 @@ rosmsg::Header MakeHeader(const RosTime &stamp, const std::string &frame_id = ""
 std::optional<masc_chassis_can_sdk::MotionMode> ToSdkMotionMode(std::uint8_t mode);
 std::uint8_t ToRosMotionMode(masc_chassis_can_sdk::MotionMode mode);
 std::uint8_t ToRosServoCalibrationState(masc_chassis_can_sdk::ServoCalibrationState state);
-std::uint8_t ToChassisState(std::uint32_t raw_status);
-bool IsChargingStationDocked(std::uint32_t raw_status);
+std::uint8_t ToRosChassisState(masc_chassis_can_sdk::SystemState state);
 
 rosmsg::ChassisStatus BuildChassisStatus(
     const RosTime &stamp, const std::optional<masc_chassis_can_sdk::SystemFeedback> &system,

@@ -24,23 +24,21 @@ constexpr std::uint8_t kProtocolVersionV10 = 0x0A;
 constexpr std::size_t kMaxIndexedDevices = 8;
 /// Number of RC channels in rc_feedback (0x301).
 constexpr std::size_t kRcChannelCount = 7;
-/// Mask used to extract the chassis type family from system_version_feedback (0x205) Byte6.
-constexpr std::uint8_t kChassisTypeFamilyMask = 0xE0;
-/// Full-wheel-steer / steer-wheel chassis family base.
-constexpr std::uint8_t kChassisTypeAwsFamily = 0x60;
-/// Omni-wheel chassis family base.
-constexpr std::uint8_t kChassisTypeOmniFamily = 0x80;
-/// No chassis is installed or paired.
-constexpr std::uint8_t kChassisTypeNone = 0xFF;
+/// Reserved/unspecified chassis type value from system_version_feedback (0x205) Byte6.
+constexpr std::uint8_t kChassisTypeReserved = 0x00;
+/// Four-wheel all-wheel-steer / steer-wheel chassis type.
+constexpr std::uint8_t kChassisTypeAws4ws = 0x61;
+/// Six-wheel all-wheel-steer / steer-wheel chassis type.
+constexpr std::uint8_t kChassisTypeAws6ws = 0x62;
+/// Eight-wheel all-wheel-steer / steer-wheel chassis type.
+constexpr std::uint8_t kChassisTypeAws8ws = 0x63;
 
 /// Returns whether the chassis type supports motion_mode_switch_cmd (0x110) and
 /// motion_mode_feedback (0x220).
 inline bool IsMotionModeSwitchSupportedChassisType(std::uint8_t chassis_type_version) {
-    if (chassis_type_version == kChassisTypeNone) {
-        return false;
-    }
-    const auto family = static_cast<std::uint8_t>(chassis_type_version & kChassisTypeFamilyMask);
-    return family == kChassisTypeAwsFamily || family == kChassisTypeOmniFamily;
+    return chassis_type_version == kChassisTypeAws4ws ||
+           chassis_type_version == kChassisTypeAws6ws ||
+           chassis_type_version == kChassisTypeAws8ws;
 }
 
 /// Motion mode values used by motion_mode_switch_cmd (0x110) and motion_mode_feedback (0x220).
@@ -59,6 +57,50 @@ enum class ServoCalibrationState : std::uint8_t {
     Calibrating = 0x01,
     Calibrated = 0x02,
 };
+
+/// Primary chassis/system state reported by system_info_feedback (0x204) Byte0.
+enum class SystemState : std::uint8_t {
+    Unknown = 0xFF,
+    Estop = 0x00,
+    Tow = 0x01,
+    Fault = 0x02,
+    SelfCheck = 0x03,
+    Park = 0x04,
+    RemoteControl = 0x05,
+    CommControl = 0x06,
+};
+
+/// system_info_feedback (0x204) Byte1 status flag: brake active.
+constexpr std::uint8_t kSystemStatusFlagBrake = static_cast<std::uint8_t>(1U << 0U);
+/// system_info_feedback (0x204) Byte1 status flag: low battery.
+constexpr std::uint8_t kSystemStatusFlagLowBattery = static_cast<std::uint8_t>(1U << 1U);
+/// system_info_feedback (0x204) Byte1 status flag: excessive tilt.
+constexpr std::uint8_t kSystemStatusFlagExcessiveTilt = static_cast<std::uint8_t>(1U << 2U);
+/// system_info_feedback (0x204) Byte1 status flag: manual charging.
+constexpr std::uint8_t kSystemStatusFlagManualCharging = static_cast<std::uint8_t>(1U << 3U);
+/// system_info_feedback (0x204) Byte1 status flag: dock charging.
+constexpr std::uint8_t kSystemStatusFlagDockCharging = static_cast<std::uint8_t>(1U << 4U);
+/// system_info_feedback (0x204) Byte1 status flag: discharge contactor active.
+constexpr std::uint8_t kSystemStatusFlagDischargeContactor =
+    static_cast<std::uint8_t>(1U << 5U);
+/// system_info_feedback (0x204) Byte1 status flag: precharge contactor active.
+constexpr std::uint8_t kSystemStatusFlagPrechargeContactor =
+    static_cast<std::uint8_t>(1U << 6U);
+/// system_info_feedback (0x204) Byte1 status flag: main contactor active.
+constexpr std::uint8_t kSystemStatusFlagMainContactor = static_cast<std::uint8_t>(1U << 7U);
+
+/// system_info_feedback (0x204) Byte2 obstacle flag: front obstacle.
+constexpr std::uint8_t kObstacleStatusFlagFront = static_cast<std::uint8_t>(1U << 0U);
+/// system_info_feedback (0x204) Byte2 obstacle flag: rear obstacle.
+constexpr std::uint8_t kObstacleStatusFlagRear = static_cast<std::uint8_t>(1U << 1U);
+/// system_info_feedback (0x204) Byte2 obstacle flag: left-front obstacle.
+constexpr std::uint8_t kObstacleStatusFlagLeftFront = static_cast<std::uint8_t>(1U << 2U);
+/// system_info_feedback (0x204) Byte2 obstacle flag: left-rear obstacle.
+constexpr std::uint8_t kObstacleStatusFlagLeftRear = static_cast<std::uint8_t>(1U << 3U);
+/// system_info_feedback (0x204) Byte2 obstacle flag: right-front obstacle.
+constexpr std::uint8_t kObstacleStatusFlagRightFront = static_cast<std::uint8_t>(1U << 4U);
+/// system_info_feedback (0x204) Byte2 obstacle flag: right-rear obstacle.
+constexpr std::uint8_t kObstacleStatusFlagRightRear = static_cast<std::uint8_t>(1U << 5U);
 
 /// SDK configuration.
 ///
@@ -101,11 +143,17 @@ struct MotionModeFeedback {
     bool m_motion_mode_switching = false;
 };
 
-/// Decoded system_info_feedback (0x204) raw bitfields.
+/// Decoded system_info_feedback (0x204) primary state, status flags, obstacle flags, and raw fault
+/// code.
 ///
 /// Fault bits are intentionally raw because V10 fault definitions are still reserved/undefined.
 struct SystemFeedback {
-    std::uint32_t m_system_status = 0;
+    SystemState m_system_state = SystemState::Unknown;
+    std::uint8_t m_system_state_raw = 0;
+    std::uint8_t m_system_status_flags = 0;
+    std::uint8_t m_obstacle_status_flags = 0;
+    std::uint8_t m_system_status_reserved = 0;
+    std::uint32_t m_raw_system_status = 0;
     std::uint32_t m_system_fault = 0;
 };
 

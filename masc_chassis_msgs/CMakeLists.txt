@@ -43,12 +43,14 @@ set(MASC_CHASSIS_SRV_FILES
   "ClearFault.srv"
   "CalibrateServo.srv"
   "SetMotionMode.srv"
+  "SetTowMode.srv"
 )
 
 set(MASC_CHASSIS_SRV_FILES_ROS2
   "srv/ClearFault.srv"
   "srv/CalibrateServo.srv"
   "srv/SetMotionMode.srv"
+  "srv/SetTowMode.srv"
 )
 
 if(DEFINED ENV{ROS_VERSION} AND "$ENV{ROS_VERSION}" STREQUAL "1")

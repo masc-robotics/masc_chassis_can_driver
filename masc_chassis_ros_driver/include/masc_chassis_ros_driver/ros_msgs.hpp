@@ -26,6 +26,7 @@
 #include "masc_chassis_msgs/srv/calibrate_servo.hpp"
 #include "masc_chassis_msgs/srv/clear_fault.hpp"
 #include "masc_chassis_msgs/srv/set_motion_mode.hpp"
+#include "masc_chassis_msgs/srv/set_tow_mode.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "std_msgs/msg/header.hpp"
@@ -53,6 +54,7 @@ using ServoMotorArray = masc_chassis_msgs::msg::ServoMotorArray;
 using ServoMotorStatus = masc_chassis_msgs::msg::ServoMotorStatus;
 using ServoMotorStatusArray = masc_chassis_msgs::msg::ServoMotorStatusArray;
 using SetMotionMode = masc_chassis_msgs::srv::SetMotionMode;
+using SetTowMode = masc_chassis_msgs::srv::SetTowMode;
 using ClearFault = masc_chassis_msgs::srv::ClearFault;
 using CalibrateServo = masc_chassis_msgs::srv::CalibrateServo;
 using Trigger = std_srvs::srv::Trigger;
@@ -80,6 +82,7 @@ using Trigger = std_srvs::srv::Trigger;
 #include <masc_chassis_msgs/ServoMotorStatus.h>
 #include <masc_chassis_msgs/ServoMotorStatusArray.h>
 #include <masc_chassis_msgs/SetMotionMode.h>
+#include <masc_chassis_msgs/SetTowMode.h>
 #include <nav_msgs/Odometry.h>
 #include <sensor_msgs/Imu.h>
 #include <std_msgs/Header.h>
@@ -107,6 +110,7 @@ using ServoMotorArray = masc_chassis_msgs::ServoMotorArray;
 using ServoMotorStatus = masc_chassis_msgs::ServoMotorStatus;
 using ServoMotorStatusArray = masc_chassis_msgs::ServoMotorStatusArray;
 using SetMotionMode = masc_chassis_msgs::SetMotionMode;
+using SetTowMode = masc_chassis_msgs::SetTowMode;
 using ClearFault = masc_chassis_msgs::ClearFault;
 using CalibrateServo = masc_chassis_msgs::CalibrateServo;
 using Trigger = std_srvs::Trigger;

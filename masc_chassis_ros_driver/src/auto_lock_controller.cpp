@@ -114,7 +114,7 @@ AutoLockUpdateResult AutoLockController::Update(const AutoLockUpdateInput &input
         return result;
     }
 
-    if (!input.m_comm_control_active) {
+    if (!input.m_auto_lock_allowed) {
         m_stop_since.reset();
         m_last_mode_request_time.reset();
         m_lock_requested = false;

@@ -15,20 +15,24 @@ bool Near(double lhs, double rhs) {
 }
 
 void TestMotionModeSwitchChassisTypeRange() {
+    assert(!IsMotionModeSwitchSupportedChassisType(0x00));
     assert(!IsMotionModeSwitchSupportedChassisType(0x5F));
-    assert(IsMotionModeSwitchSupportedChassisType(0x60));
+    assert(!IsMotionModeSwitchSupportedChassisType(0x60));
     assert(IsMotionModeSwitchSupportedChassisType(0x61));
-    assert(IsMotionModeSwitchSupportedChassisType(0x7F));
-    assert(IsMotionModeSwitchSupportedChassisType(0x80));
-    assert(IsMotionModeSwitchSupportedChassisType(0x81));
-    assert(IsMotionModeSwitchSupportedChassisType(0x9F));
+    assert(IsMotionModeSwitchSupportedChassisType(0x62));
+    assert(IsMotionModeSwitchSupportedChassisType(0x63));
+    assert(!IsMotionModeSwitchSupportedChassisType(0x64));
+    assert(!IsMotionModeSwitchSupportedChassisType(0x80));
+    assert(!IsMotionModeSwitchSupportedChassisType(0x81));
     assert(!IsMotionModeSwitchSupportedChassisType(0xA0));
-    assert(!IsMotionModeSwitchSupportedChassisType(kChassisTypeNone));
 }
 
 void TestSupportedDlc() {
+    assert(chassis_protocol::IsControlCanId(chassis_protocol::kTowModeCmdId));
     assert(chassis_protocol::IsFeedbackCanId(chassis_protocol::kImuFeedbackId));
     assert(chassis_protocol::IsFeedbackCanId(chassis_protocol::kRcFeedbackId));
+    assert(chassis_protocol::GetExpectedDlc(chassis_protocol::kTowModeCmdId) ==
+           chassis_protocol::kTowModeCmdDlc);
     assert(chassis_protocol::GetExpectedDlc(chassis_protocol::kImuFeedbackId) ==
            chassis_protocol::kImuFeedbackDlc);
     assert(chassis_protocol::GetExpectedDlc(chassis_protocol::kRcFeedbackId) ==
@@ -84,6 +88,17 @@ void TestReservedBytesAreZero() {
     for (std::size_t index = 2; index < servo_frame.m_data.size(); ++index) {
         assert(servo_frame.m_data[index] == 0x00);
     }
+
+    const auto tow_frame = chassis_protocol::PackTowMode(true);
+    assert(tow_frame.m_id == chassis_protocol::kTowModeCmdId);
+    assert(tow_frame.m_dlc == chassis_protocol::kTowModeCmdDlc);
+    assert(tow_frame.m_data[0] == 0x01);
+    for (std::size_t index = 1; index < tow_frame.m_data.size(); ++index) {
+        assert(tow_frame.m_data[index] == 0x00);
+    }
+
+    const auto exit_tow_frame = chassis_protocol::PackTowMode(false);
+    assert(exit_tow_frame.m_data[0] == 0x00);
 }
 
 void TestParseVersionInfo() {
@@ -126,6 +141,36 @@ void TestParseMotionFeedback() {
 
     frame.m_dlc = 7;
     assert(!chassis_protocol::ParseMotionFeedback(frame).has_value());
+}
+
+void TestParseSystemFeedback() {
+    CanFrame frame;
+    frame.m_id = chassis_protocol::kSystemFeedbackId;
+    frame.m_dlc = chassis_protocol::kSystemFeedbackDlc;
+    frame.m_data = {0x06, 0x1E, 0xAA, 0x55, 0x78, 0x56, 0x34, 0x12};
+
+    const auto feedback = chassis_protocol::ParseSystemFeedback(frame);
+    assert(feedback.has_value());
+    assert(feedback->m_system_state == SystemState::CommControl);
+    assert(feedback->m_system_state_raw == 0x06);
+    assert(feedback->m_system_status_flags == 0x1E);
+    assert(feedback->m_obstacle_status_flags == 0xAA);
+    assert(feedback->m_system_status_reserved == 0x55);
+    assert(feedback->m_raw_system_status == 0x55AA1E06);
+    assert(feedback->m_system_fault == 0x12345678);
+
+    frame.m_dlc = 7;
+    assert(!chassis_protocol::ParseSystemFeedback(frame).has_value());
+
+    frame.m_dlc = chassis_protocol::kSystemFeedbackDlc;
+    frame.m_data[0] = 0x07;
+    const auto unknown_state_feedback = chassis_protocol::ParseSystemFeedback(frame);
+    assert(unknown_state_feedback.has_value());
+    assert(unknown_state_feedback->m_system_state == SystemState::Unknown);
+    assert(unknown_state_feedback->m_system_state_raw == 0x07);
+    assert(unknown_state_feedback->m_system_status_flags == 0x1E);
+    assert(unknown_state_feedback->m_obstacle_status_flags == 0xAA);
+    assert(unknown_state_feedback->m_system_fault == 0x12345678);
 }
 
 void TestParseServoFeedbackUsesDegree() {
@@ -253,6 +298,7 @@ int main() {
     TestParseVersionInfo();
     TestRangeIndex();
     TestParseMotionFeedback();
+    TestParseSystemFeedback();
     TestParseServoFeedbackUsesDegree();
     TestParseBmsFrames();
     TestIllegalEnum();

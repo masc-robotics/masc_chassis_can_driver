@@ -20,6 +20,8 @@ namespace masc_chassis_can_sdk::chassis_protocol {
 
 /// motion_control_cmd CAN ID.
 constexpr std::uint16_t kMotionControlCmdId = 0x100;
+/// tow_mode_control_cmd CAN ID.
+constexpr std::uint16_t kTowModeCmdId = 0x101;
 /// motion_mode_switch_cmd CAN ID.
 constexpr std::uint16_t kModeSwitchCmdId = 0x110;
 /// fault_clear_cmd CAN ID.
@@ -63,6 +65,7 @@ constexpr std::uint16_t kRcFeedbackId = 0x301;
 
 /// DLC values from the MASC Chassis CAN V10 source protocol.
 constexpr std::uint8_t kMotionControlCmdDlc = 0x08;
+constexpr std::uint8_t kTowModeCmdDlc = 0x01;
 constexpr std::uint8_t kModeSwitchCmdDlc = 0x01;
 constexpr std::uint8_t kFaultClearCmdDlc = 0x02;
 constexpr std::uint8_t kServoCalibrationCmdDlc = 0x02;
@@ -92,6 +95,8 @@ bool HasExpectedDlc(const CanFrame &frame);
 
 /// Packs motion_control_cmd (0x100).
 CanFrame PackMotionCommand(const MotionCommand &command);
+/// Packs tow_mode_control_cmd (0x101). true enters tow mode, false exits tow mode.
+CanFrame PackTowMode(bool enable);
 /// Packs motion_mode_switch_cmd (0x110).
 CanFrame PackMotionMode(MotionMode mode);
 /// Packs fault_clear_cmd (0x120).

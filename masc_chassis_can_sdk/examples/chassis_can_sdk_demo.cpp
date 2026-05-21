@@ -67,7 +67,11 @@ void PrintFeedbackSnapshot(masc_chassis_can_sdk::ChassisSdk *sdk) {
 
     const auto system = sdk->GetSystemFeedback();
     if (system.has_value()) {
-        std::cout << "system_status=0x" << std::hex << system->m_system_status
+        std::cout << "system_state=0x" << std::hex
+                  << static_cast<int>(system->m_system_state_raw)
+                  << " status_flags=0x" << static_cast<int>(system->m_system_status_flags)
+                  << " obstacle_flags=0x" << static_cast<int>(system->m_obstacle_status_flags)
+                  << " raw_status=0x" << system->m_raw_system_status
                   << " system_fault=0x" << system->m_system_fault << std::dec << "\n";
     }
 

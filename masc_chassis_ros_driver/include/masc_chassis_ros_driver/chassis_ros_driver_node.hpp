@@ -82,6 +82,8 @@ private:
 
     void HandleSetMotionMode(const rosmsg::SetMotionMode::Request &request,
                              rosmsg::SetMotionMode::Response &response);
+    void HandleSetTowMode(const rosmsg::SetTowMode::Request &request,
+                          rosmsg::SetTowMode::Response &response);
     void HandleClearFault(const rosmsg::ClearFault::Request &request,
                           rosmsg::ClearFault::Response &response);
     void HandleCalibrateServo(const rosmsg::CalibrateServo::Request &request,
@@ -146,6 +148,7 @@ private:
     RosSubscription<rosmsg::Twist> m_cmd_vel_subscription;
     RosSubscription<rosmsg::TwistStamped> m_cmd_vel_stamped_subscription;
     RosService<rosmsg::SetMotionMode> m_set_motion_mode_service;
+    RosService<rosmsg::SetTowMode> m_set_tow_mode_service;
     RosService<rosmsg::ClearFault> m_clear_fault_service;
     RosService<rosmsg::CalibrateServo> m_calibrate_servo_service;
 

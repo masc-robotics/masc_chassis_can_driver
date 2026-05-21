@@ -148,6 +148,10 @@ bool ChassisSdk::SendMotionCommandOnce(const MotionCommand &command) {
     return WriteCanFrame(chassis_protocol::PackMotionCommand(command));
 }
 
+bool ChassisSdk::SendTowMode(bool enable) {
+    return WriteCanFrame(chassis_protocol::PackTowMode(enable));
+}
+
 bool ChassisSdk::SendMotionMode(MotionMode mode) {
     if (!IsMotionModeSwitchSupported()) {
         return false;

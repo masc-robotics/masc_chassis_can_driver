@@ -73,17 +73,21 @@ std::string FormatCanId(std::uint16_t can_id) {
     return stream.str();
 }
 
-bool HasStatusBit(std::uint32_t raw_status, std::uint8_t bit) {
-    return (raw_status & (std::uint32_t{1} << bit)) != 0;
-}
-
-bool IsCommControlState(std::uint32_t raw_status) {
-    if (HasStatusBit(raw_status, 0) || HasStatusBit(raw_status, 1) ||
-        HasStatusBit(raw_status, 7) || HasStatusBit(raw_status, 2) ||
-        HasStatusBit(raw_status, 5)) {
-        return false;
+bool IsAutoLockAllowedSystemState(const masc_chassis_can_sdk::SystemFeedback &feedback) {
+    using SystemState = masc_chassis_can_sdk::SystemState;
+    switch (feedback.m_system_state) {
+        case SystemState::Unknown:
+        case SystemState::Estop:
+        case SystemState::Tow:
+        case SystemState::Fault:
+        case SystemState::SelfCheck:
+        case SystemState::RemoteControl:
+            return false;
+        case SystemState::Park:
+        case SystemState::CommControl:
+            return true;
     }
-    return HasStatusBit(raw_status, 6);
+    return false;
 }
 
 const char *AutoLockActionName(AutoLockAction action) {
@@ -257,6 +261,12 @@ void ChassisRosDriverNode::SetupRosInterfaces() {
         [this](const rosmsg::SetMotionMode::Request &request,
                rosmsg::SetMotionMode::Response &response) {
             HandleSetMotionMode(request, response);
+        });
+    m_set_tow_mode_service = CreateService<rosmsg::SetTowMode>(
+        this, "~/set_tow_mode",
+        [this](const rosmsg::SetTowMode::Request &request,
+               rosmsg::SetTowMode::Response &response) {
+            HandleSetTowMode(request, response);
         });
     m_clear_fault_service = CreateService<rosmsg::ClearFault>(
         this, "~/clear_fault",
@@ -445,7 +455,7 @@ AutoLockUpdateInput ChassisRosDriverNode::BuildAutoLockInput(
         input.m_motion_mode_feedback = mode.m_data;
     }
     if (system.m_valid && !IsCacheStale(system, m_system_feedback_timeout_ms)) {
-        input.m_comm_control_active = IsCommControlState(system.m_data.m_system_status);
+        input.m_auto_lock_allowed = IsAutoLockAllowedSystemState(system.m_data);
     }
     return input;
 }
@@ -674,6 +684,17 @@ void ChassisRosDriverNode::HandleSetMotionMode(
     }
     response.success = m_sdk.SendMotionMode(*mode);
     response.message = response.success ? "motion mode command sent" : "failed to send motion mode";
+}
+
+void ChassisRosDriverNode::HandleSetTowMode(const rosmsg::SetTowMode::Request &request,
+                                            rosmsg::SetTowMode::Response &response) {
+    if (!IsConnected()) {
+        response.success = false;
+        response.message = "chassis CAN SDK is not connected";
+        return;
+    }
+    response.success = m_sdk.SendTowMode(request.enable);
+    response.message = response.success ? "tow mode command sent" : "failed to send tow mode";
 }
 
 void ChassisRosDriverNode::HandleClearFault(const rosmsg::ClearFault::Request &request,

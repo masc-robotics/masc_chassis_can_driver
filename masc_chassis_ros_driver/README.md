@@ -59,7 +59,7 @@ ROS timer 只按配置频率检查缓存；如果 sequence 没有变化，就不
 
 `auto_lock` 是停稳自动锁止功能。启用后，驱动在默认底盘模式下检测到命令低通后归零、
 `motion_control_feedback` 实际速度停稳，并持续超过 `auto_lock.delay_ms` 后，自动发送
-`MOTION_MODE_PARK`。该功能只对支持运动模式切换的 AWS/OMNI 大类底盘生效。
+`MOTION_MODE_PARK`。该功能只对支持运动模式切换的全轮转向/舵轮底盘生效。
 `auto_lock.auto_unlock_on_cmd=true` 时，锁止后收到新的非零 `cmd_vel` 会先请求切回默认底盘模式，
 并在模式反馈确认前继续发送零目标。设置为 `false` 时，上层需要调用 `set_motion_mode`
 切回默认底盘模式。
@@ -68,21 +68,24 @@ ROS timer 只按配置频率检查缓存；如果 sequence 没有变化，就不
 
 | 服务 | 类型 | 说明 |
 |---|---|---|
-| `/masc_chassis/set_motion_mode` | `masc_chassis_msgs/SetMotionMode` | 切换运动模式，仅 AWS/OMNI 大类（`0x60-0x7F` 或 `0x80-0x9F`）支持 |
+| `/masc_chassis/set_motion_mode` | `masc_chassis_msgs/SetMotionMode` | 切换运动模式，仅 `chassis_type_version` 为 `0x61`、`0x62` 或 `0x63` 时支持 |
+| `/masc_chassis/set_tow_mode` | `masc_chassis_msgs/SetTowMode` | 进入或退出拖车模式 |
 | `/masc_chassis/clear_fault` | `masc_chassis_msgs/ClearFault` | 清除指定故障 |
 | `/masc_chassis/calibrate_servo` | `masc_chassis_msgs/CalibrateServo` | 触发固件舵机自动标定 |
 
 服务在未连接 CAN 时返回 `success=false`。连接正常且 SDK 写入命令成功时返回
 `success=true`。服务响应只表示驱动是否发送了请求，执行结果需要通过反馈话题观察。
-如果 `system_version_feedback.chassis_type_version` 不在 `0x60-0x7F` 或 `0x80-0x9F` 范围内，
-`set_motion_mode` 会返回 `success=false`。`chassis_type_version=0xFF` 表示无底盘，也会返回
-`success=false`。
+如果 `system_version_feedback.chassis_type_version` 不是 `0x61`、`0x62` 或 `0x63`，
+`set_motion_mode` 会返回 `success=false`。
 
 ROS2 调用示例：
 
 ```bash
 ros2 service call /masc_chassis/set_motion_mode \
   masc_chassis_msgs/srv/SetMotionMode "{motion_mode: 0}"
+
+ros2 service call /masc_chassis/set_tow_mode \
+  masc_chassis_msgs/srv/SetTowMode "{enable: true}"
 
 ros2 service call /masc_chassis/clear_fault \
   masc_chassis_msgs/srv/ClearFault "{fault_id: 0}"
@@ -95,6 +98,7 @@ ROS1 调用示例：
 
 ```bash
 rosservice call /masc_chassis/set_motion_mode "motion_mode: 0"
+rosservice call /masc_chassis/set_tow_mode "enable: true"
 rosservice call /masc_chassis/clear_fault "fault_id: 0"
 rosservice call /masc_chassis/calibrate_servo "servo_id: 0"
 ```
@@ -102,8 +106,7 @@ rosservice call /masc_chassis/calibrate_servo "servo_id: 0"
 ## 运动模式
 
 `SetMotionMode.motion_mode` 使用 `masc_chassis_msgs/SetMotionMode` 中的常量：
-该服务只对 AWS/OMNI 大类（`0x60-0x7F` 或 `0x80-0x9F`）的底盘开放；
-`CHASSIS_TYPE_NONE=0xFF` 不支持该服务。
+该服务只对 `chassis_type_version` 为 `0x61`、`0x62` 或 `0x63` 的底盘开放。
 
 | 值 | 名称 | 说明 |
 |---|---|---|

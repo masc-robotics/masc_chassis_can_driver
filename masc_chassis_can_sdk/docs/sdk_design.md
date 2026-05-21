@@ -45,7 +45,7 @@ SDK v0.1 implements frame packing/unpacking for the current V10 protocol frames:
 
 | Group | Protocol frame |
 |---|---|
-| Control | `motion_control_cmd (0x100)`, `motion_mode_switch_cmd (0x110)`, `fault_clear_cmd (0x120)`, `servo_calibration_cmd (0x170)` |
+| Control | `motion_control_cmd (0x100)`, `tow_mode_control_cmd (0x101)`, `motion_mode_switch_cmd (0x110)`, `fault_clear_cmd (0x120)`, `servo_calibration_cmd (0x170)` |
 | Motion/Core Feedback | `motion_control_feedback (0x200)`, `system_info_feedback (0x204)`, `system_version_feedback (0x205)`, `motion_mode_feedback (0x220)` |
 | BMS Feedback | `bms_basic_feedback (0x206)`, `bms_fault_feedback (0x207)` |
 | Power Wheel Feedback | `power_wheel_feedback (0x251-0x258)`, `power_wheel_driver_feedback (0x261-0x268)` |
@@ -55,8 +55,8 @@ SDK v0.1 implements frame packing/unpacking for the current V10 protocol frames:
 Typed outgoing CAN frames are sent with the DLC defined by the source protocol.
 `motion_mode_switch_cmd (0x110)` and `motion_mode_feedback (0x220)` are optional
 chassis-type capabilities. SDK typed APIs should expose them only when
-`system_version_feedback.chassis_type_version` is in the AWS/OMNI family ranges
-`0x60-0x7F` or `0x80-0x9F`.
+`system_version_feedback.chassis_type_version` is one of the currently defined
+all-wheel-steer chassis values: `0x61`, `0x62`, or `0x63`.
 
 Incoming frames should be accepted only when:
 
@@ -69,6 +69,7 @@ The current source protocol uses these DLC values:
 | Protocol frame | DLC |
 |---|---:|
 | `motion_control_cmd (0x100)` | 8 |
+| `tow_mode_control_cmd (0x101)` | 1 |
 | `motion_mode_switch_cmd (0x110)` | 1 |
 | `fault_clear_cmd (0x120)` | 2 |
 | `servo_calibration_cmd (0x170)` | 2 |
@@ -126,6 +127,7 @@ bool IsMotionModeSwitchSupported() const;
 
 bool SetMotionCommand(const MotionCommand& command);
 bool SendMotionCommandOnce(const MotionCommand& command);
+bool SendTowMode(bool enable);
 bool SendMotionMode(MotionMode mode);
 bool SendFaultClear(uint16_t fault_id);
 bool SendCalibrateServo(uint16_t servo_id);
@@ -178,8 +180,7 @@ struct VersionInfo {
 
 No separate version feedback callback is required in v0.1. Upper layers can read the cached value with `GetVersionInfo()`.
 The SDK also provides `IsMotionModeSwitchSupported()`, which returns true only when
-`chassis_type_version` is in `0x60-0x7F` or `0x80-0x9F`. It returns false for
-`chassis_type_version=0xFF`, which means no chassis.
+`chassis_type_version` is `0x61`, `0x62`, or `0x63`.
 
 If no valid matching `system_version_feedback (0x205)` arrives before `connect_timeout_ms`,
 `connect()` returns false and records the failure in `HealthSnapshot`.

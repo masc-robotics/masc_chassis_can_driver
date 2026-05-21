@@ -92,6 +92,8 @@ public:
     ///
     /// This helper is useful for tests/tools. Normal runtime control should use SetMotionCommand().
     bool SendMotionCommandOnce(const MotionCommand &command);
+    /// Sends one tow_mode_control_cmd (0x101). The SDK does not wait for feedback confirmation.
+    bool SendTowMode(bool enable);
     /// Sends one motion_mode_switch_cmd (0x110) when the connected chassis type supports it.
     ///
     /// The SDK does not wait for motion_mode_feedback (0x220) confirmation. Chassis types outside

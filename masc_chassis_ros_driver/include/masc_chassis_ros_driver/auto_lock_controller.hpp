@@ -33,7 +33,7 @@ struct AutoLockUpdateInput {
     std::optional<masc_chassis_can_sdk::MotionFeedback> m_motion_feedback;
     std::optional<masc_chassis_can_sdk::MotionModeFeedback> m_motion_mode_feedback;
     bool m_motion_mode_switch_supported = false;
-    bool m_comm_control_active = false;
+    bool m_auto_lock_allowed = false;
     RosTime m_now;
 };
 

@@ -246,8 +246,53 @@ roslaunch masc_chassis_ros_driver masc_chassis_ros_driver_ros1.launch \
 1. CAN 接口自启动：开机后先把 USB-CAN 配置成 `can0`。
 2. ROS 驱动自启动：可选，等 `can0` 准备好后再启动 `masc_chassis_ros_driver`。
 
-下面的 service 模板以 `can0`、`500000` bitrate 为例。根据实际硬件选择 CANable/SLCAN 或
-Candlelight/gs_usb 其中一种即可，不要同时启用两个都配置 `can0` 的 service。
+下面的配置以 `can0`、`500000` bitrate 为例。原生 CAN 网口可以优先用
+`systemd-networkd` 按普通网络接口方式管理；CANable/SLCAN 串口模式需要先用 `slcand`
+创建 SocketCAN 网口。不要同时启用多个都会配置 `can0` 的方案。
+
+### systemd-networkd 管理原生 CAN 网口
+
+适用于系统启动后已经能看到 `can0` 的原生 CAN 网口，例如 SPI CAN 控制器 `mcp251x`，或
+Candlelight/gs_usb 生成的 SocketCAN 网口。部分 Ubuntu 系统的 NetworkManager 会把
+`can0` 显示成 `unmanaged`，而且 `nmcli` 版本不一定支持 `type can`；这种情况下可以让
+`systemd-networkd` 只管理 `can0`，Wi-Fi 和以太网仍交给 NetworkManager。
+
+创建 `/etc/systemd/network/80-can0.network`：
+
+```ini
+[Match]
+Name=can0
+
+[Link]
+RequiredForOnline=no
+
+[CAN]
+BitRate=500K
+RestartSec=100ms
+```
+
+启用并应用配置：
+
+```bash
+sudo systemctl enable --now systemd-networkd
+sudo networkctl reload
+sudo networkctl reconfigure can0
+```
+
+验证：
+
+```bash
+networkctl status can0
+ip -details link show can0
+candump can0
+```
+
+`ip -details link show can0` 中应能看到 `state ERROR-ACTIVE` 或正常 CAN 状态、
+`bitrate 500000`、`restart-ms 100`。如果 CAN 接口不是 `can0`，把 `[Match]` 中的
+`Name=can0` 改成实际接口名，并同步修改 ROS 参数文件里的 `can.interface_name`。
+
+SLCAN 模式下系统启动时通常只有 `/dev/ttyACM0`，还没有 `can0`，因此不能只靠
+`systemd-networkd` 生成接口，需要使用下面的 `slcand` service。
 
 ### CANable / SLCAN 自启动
 

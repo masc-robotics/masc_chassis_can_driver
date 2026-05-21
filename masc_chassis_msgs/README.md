@@ -11,7 +11,7 @@ frames stay inside the CAN SDK or driver implementation instead of being exposed
 
 | Group | Interfaces |
 |---|---|
-| One-shot services | `SetMotionMode`, `ClearFault`, `CalibrateServo` |
+| One-shot services | `SetMotionMode`, `SetTowMode`, `ClearFault`, `CalibrateServo` |
 | Core feedback | `ChassisStatus` |
 | BMS feedback | `BmsStatus` |
 | Indexed feedback | `DriveMotor`, `DriveMotorArray`, `DriveMotorStatus`, `DriveMotorStatusArray`, `ServoMotor`, `ServoMotorArray`, `ServoMotorStatus`, `ServoMotorStatusArray` |
@@ -31,22 +31,24 @@ frames stay inside the CAN SDK or driver implementation instead of being exposed
 - `BmsStatus` is a unified power-system interface. CAN fills the available battery fields; missing
   values keep defaults, or are filled by serial protocol / upper-layer power manager.
 - `ChassisStatus` is the runtime status interface: current motion mode, mode switching flag,
-  display-level chassis state, raw chassis state bitfield, and chassis fault code.
+  primary chassis state, commonly used decoded status flags, obstacle status flags, raw system
+  status word, and chassis fault code.
 - `ChassisStatus.current_motion_mode` uses upper-layer ROS semantics: `0` means default chassis
   mode, and `1` means park mode. These values match the CAN default/park mode values.
 - `CommStatus` is the CAN SDK communication interface: communication state, failure reason,
   transport counters, command timeout protection state, UUID, system software/hardware version byte,
   chassis type version, and protocol version.
 - `CommStatus.system_software_hardware_version` keeps raw Byte5 from `system_version_feedback`;
-  `chassis_type_version` comes from Byte6 and is published as a chassis family/subtype value.
-  Each family base value means the subtype is unspecified, and `CHASSIS_TYPE_NONE=0xFF`
-  means no chassis.
+  `chassis_type_version` comes from Byte6 and is published as the raw chassis type value defined
+  by the current CAN V10 docs.
 - `index` is the protocol index computed from the CAN ID range. It is not a physical wheel/servo
   position.
 - Fault fields are raw protocol values until the firmware fault bit definitions are finalized.
 - One-shot commands use ROS services. The service response only reports whether the driver accepted
   and sent the request; protocol ACK/result confirmation should be handled by observing feedback.
-- `SetMotionMode` is available only when `CommStatus.chassis_type_version` is in the
-  AWS/OMNI family ranges `0x60-0x7F` or `0x80-0x9F`.
+- `SetMotionMode` is available only when `CommStatus.chassis_type_version` is `0x61`, `0x62`, or
+  `0x63`.
+- `SetTowMode` sends the one-shot tow mode command. The service response only reports whether the
+  command was sent.
 - `CalibrateServo` starts firmware automatic calibration. The request does not provide a calibration
   value and does not set the current position as the zero point.

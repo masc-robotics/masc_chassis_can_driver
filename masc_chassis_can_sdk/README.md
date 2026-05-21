@@ -139,15 +139,15 @@ int main() {
 |---|---|
 | `SetMotionCommand(command)` | 刷新周期发送的 `motion_control_cmd (0x100)` 目标 |
 | `SendMotionCommandOnce(command)` | 立即发送一次 `motion_control_cmd (0x100)`，主要给测试/工具使用 |
+| `SendTowMode(enable)` | 发送 `tow_mode_control_cmd (0x101)`，进入或退出拖车模式 |
 | `SendMotionMode(mode)` | 支持时发送 `motion_mode_switch_cmd (0x110)`，SDK 不等待模式反馈确认 |
 | `SendFaultClear(fault_id)` | 发送 `fault_clear_cmd (0x120)`，SDK 不解释清除是否成功 |
 | `SendCalibrateServo(servo_id)` | 发送 `servo_calibration_cmd (0x170)`，触发舵机自动标定 |
 | `SendRawFrame(frame)` | 发送一帧原始 CAN 帧，主要用于诊断、测试工具和协议联调 |
 
 `motion_mode_switch_cmd (0x110)` 和 `motion_mode_feedback (0x220)` 只适用于
-`system_version_feedback (0x205)` 中 AWS/OMNI 大类（`0x60-0x7F` 或 `0x80-0x9F`）的底盘。
-其他底盘类型调用 `SendMotionMode()` 会返回 `false`。`chassis_type_version=0xFF` 表示无底盘，
-也会返回 `false`。
+`system_version_feedback (0x205)` 中当前定义的全轮转向/舵轮底盘类型
+`0x61`、`0x62`、`0x63`。其他底盘类型调用 `SendMotionMode()` 会返回 `false`。
 
 ### 反馈读取
 

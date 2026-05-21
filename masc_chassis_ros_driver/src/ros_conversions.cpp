@@ -13,8 +13,8 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-bool HasBit(std::uint32_t value, std::uint8_t bit) {
-    return (value & (1u << bit)) != 0u;
+bool HasFlag(std::uint8_t flags, std::uint8_t flag) {
+    return (flags & flag) != 0U;
 }
 
 void FillQuaternionFromRollPitchYaw(double roll, double pitch, double yaw, rosmsg::Imu *msg) {
@@ -90,20 +90,26 @@ std::uint8_t ToRosServoCalibrationState(masc_chassis_can_sdk::ServoCalibrationSt
     return rosmsg::ServoMotor::SERVO_CALIBRATION_NOT_CALIBRATED;
 }
 
-std::uint8_t ToChassisState(std::uint32_t raw_status) {
-    if (HasBit(raw_status, 0)) return rosmsg::ChassisStatus::CHASSIS_STATE_ESTOP;
-    if (HasBit(raw_status, 1)) return rosmsg::ChassisStatus::CHASSIS_STATE_FAULT;
-    if (HasBit(raw_status, 7)) return rosmsg::ChassisStatus::CHASSIS_STATE_OBSTACLE;
-    if (HasBit(raw_status, 2)) return rosmsg::ChassisStatus::CHASSIS_STATE_LOW_BATTERY;
-    if (HasBit(raw_status, 5)) return rosmsg::ChassisStatus::CHASSIS_STATE_REMOTE_CONTROL;
-    if (HasBit(raw_status, 6)) return rosmsg::ChassisStatus::CHASSIS_STATE_COMM_CONTROL;
-    if (HasBit(raw_status, 4)) return rosmsg::ChassisStatus::CHASSIS_STATE_READY;
-    if (HasBit(raw_status, 3)) return rosmsg::ChassisStatus::CHASSIS_STATE_CHARGING;
+std::uint8_t ToRosChassisState(masc_chassis_can_sdk::SystemState state) {
+    switch (state) {
+        case masc_chassis_can_sdk::SystemState::Unknown:
+            return rosmsg::ChassisStatus::CHASSIS_STATE_UNKNOWN;
+        case masc_chassis_can_sdk::SystemState::Estop:
+            return rosmsg::ChassisStatus::CHASSIS_STATE_ESTOP;
+        case masc_chassis_can_sdk::SystemState::Tow:
+            return rosmsg::ChassisStatus::CHASSIS_STATE_TOW;
+        case masc_chassis_can_sdk::SystemState::Fault:
+            return rosmsg::ChassisStatus::CHASSIS_STATE_FAULT;
+        case masc_chassis_can_sdk::SystemState::SelfCheck:
+            return rosmsg::ChassisStatus::CHASSIS_STATE_SELF_CHECK;
+        case masc_chassis_can_sdk::SystemState::Park:
+            return rosmsg::ChassisStatus::CHASSIS_STATE_PARK;
+        case masc_chassis_can_sdk::SystemState::RemoteControl:
+            return rosmsg::ChassisStatus::CHASSIS_STATE_REMOTE_CONTROL;
+        case masc_chassis_can_sdk::SystemState::CommControl:
+            return rosmsg::ChassisStatus::CHASSIS_STATE_COMM_CONTROL;
+    }
     return rosmsg::ChassisStatus::CHASSIS_STATE_UNKNOWN;
-}
-
-bool IsChargingStationDocked(std::uint32_t raw_status) {
-    return HasBit(raw_status, 3);
 }
 
 rosmsg::ChassisStatus BuildChassisStatus(
@@ -115,10 +121,23 @@ rosmsg::ChassisStatus BuildChassisStatus(
     msg.current_motion_mode = rosmsg::ChassisStatus::MOTION_MODE_DEFAULT_CHASSIS;
 
     if (system.has_value()) {
-        msg.raw_chassis_state = system->m_system_status;
+        msg.brake_active =
+            HasFlag(system->m_system_status_flags, masc_chassis_can_sdk::kSystemStatusFlagBrake);
+        msg.low_battery =
+            HasFlag(system->m_system_status_flags, masc_chassis_can_sdk::kSystemStatusFlagLowBattery);
+        msg.excessive_tilt = HasFlag(system->m_system_status_flags,
+                                     masc_chassis_can_sdk::kSystemStatusFlagExcessiveTilt);
+        msg.manual_charging = HasFlag(system->m_system_status_flags,
+                                      masc_chassis_can_sdk::kSystemStatusFlagManualCharging);
+        msg.dock_charging = HasFlag(system->m_system_status_flags,
+                                    masc_chassis_can_sdk::kSystemStatusFlagDockCharging);
+        msg.main_power_active =
+            HasFlag(system->m_system_status_flags,
+                    masc_chassis_can_sdk::kSystemStatusFlagMainContactor);
+        msg.obstacle_status_flags = system->m_obstacle_status_flags;
+        msg.system_status_flags = system->m_raw_system_status;
         msg.chassis_fault = system->m_system_fault;
-        msg.charging_station_docked = IsChargingStationDocked(system->m_system_status);
-        msg.chassis_state = ToChassisState(system->m_system_status);
+        msg.chassis_state = ToRosChassisState(system->m_system_state);
     }
     if (mode.has_value()) {
         msg.current_motion_mode = ToRosMotionMode(mode->m_current_motion_mode);

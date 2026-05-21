@@ -11,7 +11,7 @@ MASC 是多机协同（苏州）有限公司的英文名。
 
 | 分组 | 接口 |
 |---|---|
-| 一次性控制服务 | `SetMotionMode`, `ClearFault`, `CalibrateServo` |
+| 一次性控制服务 | `SetMotionMode`, `SetTowMode`, `ClearFault`, `CalibrateServo` |
 | 底盘核心反馈 | `ChassisStatus` |
 | BMS 反馈 | `BmsStatus` |
 | 电机反馈 | `DriveMotor`, `DriveMotorArray`, `DriveMotorStatus`, `DriveMotorStatusArray`, `ServoMotor`, `ServoMotorArray`, `ServoMotorStatus`, `ServoMotorStatusArray` |
@@ -30,20 +30,19 @@ MASC 是多机协同（苏州）有限公司的英文名。
 - `BmsStatus` 是统一的电源系统接口。CAN 协议填充当前可获得的电池字段；缺失字段保持默认值，
   或由串口协议/上层电源管理模块补齐。
 - `ChassisStatus` 表示底盘运行状态，包括当前运动模式、模式切换状态、用于显示的底盘状态、
-  原始底盘状态 bitfield 和底盘故障码。
+  常用状态标志、障碍状态标志、原始系统状态字和底盘故障码。
 - `ChassisStatus.current_motion_mode` 使用 ROS 上层语义：`0` 为默认底盘模式，`1` 为驻车模式。
   该枚举与 CAN 协议中的当前默认模式/驻车模式取值保持一致。
 - `CommStatus` 表示 CAN SDK 通讯状态，包括通讯状态、失败原因、传输计数、运动命令超时保护状态、
   底盘 UUID、系统软硬件版本、底盘类型版本和通讯协议版本。
 - `CommStatus.system_software_hardware_version` 保留 `system_version_feedback` 的 Byte5 原始值；
-  `chassis_type_version` 来自 Byte6，按底盘大类和细分型号发布。
-  各大类起始值表示细分型号未指定，`CHASSIS_TYPE_NONE=0xFF` 表示无底盘。
+  `chassis_type_version` 来自 Byte6，按当前 CAN V10 文档定义的底盘类型原始值发布。
 - `index` 是根据 CAN ID 范围计算出的协议索引，不代表具体物理轮位或舵机安装位置。
 - 故障字段在固件故障 bit 定义最终确认前，均按协议原始值发布。
 - 一次性控制命令使用 ROS service。service response 只表示驱动是否接收并发送请求；
   协议执行结果或 ACK 确认应通过反馈消息观察。
-- `SetMotionMode` 仅在 `CommStatus.chassis_type_version` 位于 AWS/OMNI 大类范围
-  `0x60-0x7F` 或 `0x80-0x9F` 时可用。
+- `SetMotionMode` 仅在 `CommStatus.chassis_type_version` 为 `0x61`、`0x62` 或 `0x63` 时可用。
+- `SetTowMode` 发送一次拖车模式控制命令。service response 只表示命令是否已发送。
 - `CalibrateServo` 触发固件自动标定流程。请求里不传入标定值，也不会把当前角度设置为零点。
 
 ## 推荐发布方式

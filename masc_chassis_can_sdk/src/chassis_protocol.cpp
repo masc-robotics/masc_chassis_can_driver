@@ -139,6 +139,27 @@ std::optional<MotionMode> ParseMotionModeValue(std::uint8_t raw) {
     }
 }
 
+SystemState ParseSystemStateValue(std::uint8_t raw) {
+    switch (raw) {
+        case 0x00:
+            return SystemState::Estop;
+        case 0x01:
+            return SystemState::Tow;
+        case 0x02:
+            return SystemState::Fault;
+        case 0x03:
+            return SystemState::SelfCheck;
+        case 0x04:
+            return SystemState::Park;
+        case 0x05:
+            return SystemState::RemoteControl;
+        case 0x06:
+            return SystemState::CommControl;
+        default:
+            return SystemState::Unknown;
+    }
+}
+
 }  // namespace
 
 bool IsSupportedCanId(std::uint16_t can_id) {
@@ -157,14 +178,17 @@ bool IsFeedbackCanId(std::uint16_t can_id) {
 }
 
 bool IsControlCanId(std::uint16_t can_id) {
-    return can_id == kMotionControlCmdId || can_id == kModeSwitchCmdId ||
-           can_id == kFaultClearCmdId || can_id == kServoCalibrationCmdId;
+    return can_id == kMotionControlCmdId || can_id == kTowModeCmdId ||
+           can_id == kModeSwitchCmdId || can_id == kFaultClearCmdId ||
+           can_id == kServoCalibrationCmdId;
 }
 
 std::optional<std::uint8_t> GetExpectedDlc(std::uint16_t can_id) {
     switch (can_id) {
         case kMotionControlCmdId:
             return kMotionControlCmdDlc;
+        case kTowModeCmdId:
+            return kTowModeCmdDlc;
         case kModeSwitchCmdId:
             return kModeSwitchCmdDlc;
         case kFaultClearCmdId:
@@ -224,6 +248,12 @@ CanFrame PackMotionCommand(const MotionCommand &command) {
     return frame;
 }
 
+CanFrame PackTowMode(bool enable) {
+    auto frame = MakeEmptyFrame(kTowModeCmdId);
+    frame.m_data[0] = enable ? 0x01 : 0x00;
+    return frame;
+}
+
 CanFrame PackMotionMode(MotionMode mode) {
     auto frame = MakeEmptyFrame(kModeSwitchCmdId);
     frame.m_data[0] = static_cast<std::uint8_t>(mode);
@@ -263,7 +293,12 @@ std::optional<SystemFeedback> ParseSystemFeedback(const CanFrame &frame) {
     }
 
     SystemFeedback feedback;
-    feedback.m_system_status = ReadU32Le(frame, 0);
+    feedback.m_system_state = ParseSystemStateValue(frame.m_data[0]);
+    feedback.m_system_state_raw = frame.m_data[0];
+    feedback.m_system_status_flags = frame.m_data[1];
+    feedback.m_obstacle_status_flags = frame.m_data[2];
+    feedback.m_system_status_reserved = frame.m_data[3];
+    feedback.m_raw_system_status = ReadU32Le(frame, 0);
     feedback.m_system_fault = ReadU32Le(frame, 4);
     return feedback;
 }
