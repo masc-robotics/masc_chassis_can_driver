@@ -62,6 +62,7 @@ masc_chassis_can_sdk/
 非 ROS 程序可以直接用 CMake 构建 SDK：
 
 ```bash
+mkdir -p ~/masc_ros_ws/src
 cd ~/masc_ros_ws/src/masc_chassis_can_driver/masc_chassis_can_sdk
 cmake -S . -B build
 cmake --build build

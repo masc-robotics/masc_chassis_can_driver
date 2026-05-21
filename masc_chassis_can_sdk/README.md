@@ -24,6 +24,7 @@ transport 已打开，并且已收到协议版本匹配的 `system_version_feedb
 ## 构建
 
 ```bash
+mkdir -p ~/masc_ros_ws/src
 cd ~/masc_ros_ws/src/masc_chassis_can_driver/masc_chassis_can_sdk
 cmake -S . -B /tmp/masc_chassis_can_sdk_build
 cmake --build /tmp/masc_chassis_can_sdk_build

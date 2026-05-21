@@ -44,6 +44,9 @@ ip link
 
 ## ROS2 软件包安装
 
+以下命令使用 `$ROS_DISTRO` 表示本机 ROS2 发行版。如果当前终端未设置该变量，请先按实际
+ROS2 版本设置，例如 `export ROS_DISTRO=<your_ros2_distro>`。
+
 1. 安装 ROS 依赖包。
 
     ```bash
@@ -58,11 +61,13 @@ ip link
       ros-$ROS_DISTRO-tf2-ros
     ```
 
-2. 编译 MASC 底盘 CAN 软件包。
+2. 将 `masc_chassis_can_sdk`、`masc_chassis_msgs`、`masc_chassis_ros_driver` 放在同一个
+   colcon 工作区的 `src` 目录下，然后编译。
 
     ```bash
+    mkdir -p ~/masc_ros_ws/src
     cd ~/masc_ros_ws
-    source /opt/ros/humble/setup.bash
+    source /opt/ros/$ROS_DISTRO/setup.bash
     colcon build --base-paths src --packages-select \
       masc_chassis_can_sdk \
       masc_chassis_msgs \
@@ -78,12 +83,16 @@ ip link
 
 ## ROS1 软件包安装
 
+以下命令使用 `$ROS_DISTRO` 表示本机 ROS1 发行版。如果当前终端未设置该变量，请先按实际
+ROS1 版本设置，例如 `export ROS_DISTRO=<your_ros1_distro>`。
+
 将 `masc_chassis_can_sdk`、`masc_chassis_msgs`、`masc_chassis_ros_driver` 放在同一个
 catkin 工作区的 `src` 目录下，然后编译：
 
 ```bash
-cd /path/to/catkin_ws
-source /opt/ros/noetic/setup.bash
+mkdir -p ~/catkin_ws/src
+cd ~/catkin_ws
+source /opt/ros/$ROS_DISTRO/setup.bash
 catkin_make --pkg masc_chassis_can_sdk masc_chassis_msgs masc_chassis_ros_driver
 source devel/setup.bash
 ```
@@ -100,7 +109,7 @@ ros2 launch masc_chassis_ros_driver masc_chassis_ros_driver.launch.py
 
 ```bash
 ros2 launch masc_chassis_ros_driver masc_chassis_ros_driver.launch.py \
-  driver_params:=/path/to/driver_params.yaml
+  driver_params:=$HOME/masc_ros_ws/src/masc_chassis_can_driver/masc_chassis_ros_driver/config/ros2/driver_params.yaml
 ```
 
 默认参数文件：
@@ -119,7 +128,7 @@ roslaunch masc_chassis_ros_driver masc_chassis_ros_driver_ros1.launch
 
 ```bash
 roslaunch masc_chassis_ros_driver masc_chassis_ros_driver_ros1.launch \
-  driver_params:=/path/to/driver_params.yaml
+  driver_params:=$HOME/catkin_ws/src/masc_chassis_can_driver/masc_chassis_ros_driver/config/ros1/driver_params.yaml
 ```
 
 默认参数文件：
