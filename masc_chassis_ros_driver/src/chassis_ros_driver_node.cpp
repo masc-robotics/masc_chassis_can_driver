@@ -161,6 +161,8 @@ void ChassisRosDriverNode::Initialize() {
 }
 
 void ChassisRosDriverNode::LoadParameters() {
+    using masc_chassis_ros_driver::DeclareParameter;
+
     m_can_config.m_interface_name =
         DeclareParameter(this, "can.interface_name", std::string("can0"));
     m_can_config.m_bitrate = DeclareParameter(this, "can.bitrate", 500000);
@@ -229,6 +231,11 @@ void ChassisRosDriverNode::LoadParameters() {
 }
 
 void ChassisRosDriverNode::SetupRosInterfaces() {
+    using masc_chassis_ros_driver::CreatePublisher;
+    using masc_chassis_ros_driver::CreateService;
+    using masc_chassis_ros_driver::CreateSubscription;
+    using masc_chassis_ros_driver::CreateTimer;
+
     m_odom_publisher = CreatePublisher<rosmsg::Odometry>(this, "~/odom", 10);
     m_chassis_status_publisher =
         CreatePublisher<rosmsg::ChassisStatus>(this, "~/chassis_status", 10);

@@ -38,13 +38,13 @@
       frame_id: imu_link
 
     publish_rate:
-      odom_hz: 100.0
+      odom_hz: 50.0
       chassis_status_hz: 10.0
       motor_hz: 50.0
       motor_status_hz: 10.0
       imu_hz: 50.0
       rc_hz: 20.0
-      bms_hz: 10.0
+      bms_hz: 1.0
       comm_hz: 1.0
       frame_stats_hz: 1.0
 

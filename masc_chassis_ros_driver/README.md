@@ -1,6 +1,6 @@
 # MASC 底盘 ROS 驱动 API
 
-MASC 是多机协同（苏州）有限公司的英文名。
+多机协同（苏州）有限公司-MASC 驱动API。
 
 `masc_chassis_ros_driver` 是 MASC 底盘 CAN SDK 的 ROS 通讯驱动节点。同时支持
 ROS1 和 ROS2，外部安装、编译和基础启动方式见上层
@@ -21,9 +21,9 @@ masc_chassis
 
 ## 发布的话题
 
-| 话题 | 类型 | 默认检查频率 | 说明 |
+| 话题 | 类型 | 默认检查频率 / 实际发布 | 说明 |
 |---|---|---:|---|
-| `/masc_chassis/odom` | `nav_msgs/Odometry` | `100 Hz` | 基于 CAN 运动反馈积分的里程计 |
+| `/masc_chassis/odom` | `nav_msgs/Odometry` | `50 Hz` | 基于 CAN 运动反馈积分的里程计，实际发布随 `0x200` 更新 |
 | `/masc_chassis/chassis_status` | `masc_chassis_msgs/ChassisStatus` | `10 Hz` | 底盘状态、运动模式、故障原始值 |
 | `/masc_chassis/bms_status` | `masc_chassis_msgs/BmsStatus` | `1 Hz` | BMS/电池状态 |
 | `/masc_chassis/comm_status` | `masc_chassis_msgs/CommStatus` | `1 Hz` | CAN SDK 连接状态、错误计数、版本信息 |
@@ -39,8 +39,9 @@ masc_chassis
 
 反馈类话题使用“新数据触发发布”策略：CAN SDK callback 更新缓存时递增内部 sequence，
 ROS timer 只按配置频率检查缓存；如果 sequence 没有变化，就不重复发布旧数据。因此
-`publish_rate.*_hz` 是最高检查频率，不保证高于实际 CAN 接收频率。例如 `odom_hz=100`
-但 `motion_control_feedback (0x200)` 实际为 50 Hz 时，`/masc_chassis/odom` 最多约 50 Hz。
+`publish_rate.*_hz` 是最高检查频率，不保证高于实际 CAN 接收频率。例如默认 `odom_hz=100`
+只是 100 Hz 检查缓存；如果 `motion_control_feedback (0x200)` 实际为 50 Hz，
+`/masc_chassis/odom` 最多约 50 Hz。
 `comm_status` 和 `can_frame_stats` 属于通讯诊断状态，仍按配置频率周期发布。
 `can_frame_stats.stats[].frequency` 由 SDK 按 CAN ID 接收间隔计算，并经过简单低通平滑；
 它表示 CAN 接收频率，不表示 ROS topic 发布频率。
@@ -249,24 +250,7 @@ ROS2 参数文件使用：
 | `freshness.imu_feedback_timeout_ms` | `100` | IMU feedback 超时判定 |
 | `freshness.rc_feedback_timeout_ms` | `250` | RC feedback 超时判定 |
 
-## 调试接口
+## ROS 通讯检查
 
-查看通讯状态：
-
-```bash
-ros2 topic echo /masc_chassis/comm_status
-```
-
-查看底盘状态：
-
-```bash
-ros2 topic echo /masc_chassis/chassis_status
-```
-
-查看 CAN 接收统计：
-
-```bash
-ros2 topic echo /masc_chassis/can_frame_stats
-```
-
-无 CAN 设备或接口未配置时，节点仍可启动，`comm_status.comm_state` 会显示未连接或连接中。
+ROS 节点、话题、`comm_status`、`can_frame_stats` 和常见异常判断见
+[`../docs/ros_comm_check.md`](../docs/ros_comm_check.md)。

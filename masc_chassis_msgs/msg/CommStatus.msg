@@ -20,24 +20,24 @@ uint8 FAIL_REASON_UNKNOWN = 255
 
 # Chassis type values from system_version_feedback (0x205) Byte6.
 # Newer CAN V10 docs define currently supported values directly.
-uint8 CHASSIS_TYPE_RESERVED = 0x00
-uint8 CHASSIS_TYPE_DIFF_2WD = 0x01
-uint8 CHASSIS_TYPE_DIFF_4WD = 0x02
-uint8 CHASSIS_TYPE_DIFF_6WD = 0x03
-uint8 CHASSIS_TYPE_DIFF_8WD = 0x04
+uint8 CHASSIS_TYPE_RESERVED = 0                  # 0x00
+uint8 CHASSIS_TYPE_DIFF_2WD = 1                  # 0x01
+uint8 CHASSIS_TYPE_DIFF_4WD = 2                  # 0x02
+uint8 CHASSIS_TYPE_DIFF_6WD = 3                  # 0x03
+uint8 CHASSIS_TYPE_DIFF_8WD = 4                  # 0x04
 
-uint8 CHASSIS_TYPE_TRICYCLE_UNSPECIFIED = 0x20
-uint8 CHASSIS_TYPE_TRICYCLE_FRONT = 0x21
-uint8 CHASSIS_TYPE_TRICYCLE_REAR = 0x22
+uint8 CHASSIS_TYPE_TRICYCLE_UNSPECIFIED = 32     # 0x20
+uint8 CHASSIS_TYPE_TRICYCLE_FRONT = 33           # 0x21
+uint8 CHASSIS_TYPE_TRICYCLE_REAR = 34            # 0x22
 
-uint8 CHASSIS_TYPE_ACKERMANN_UNSPECIFIED = 0x40
-uint8 CHASSIS_TYPE_ACKERMANN_FRONT = 0x41
-uint8 CHASSIS_TYPE_ACKERMANN_REAR = 0x42
-uint8 CHASSIS_TYPE_ACKERMANN_FRONT_REAR = 0x43
+uint8 CHASSIS_TYPE_ACKERMANN_UNSPECIFIED = 64    # 0x40
+uint8 CHASSIS_TYPE_ACKERMANN_FRONT = 65          # 0x41
+uint8 CHASSIS_TYPE_ACKERMANN_REAR = 66           # 0x42
+uint8 CHASSIS_TYPE_ACKERMANN_FRONT_REAR = 67     # 0x43
 
-uint8 CHASSIS_TYPE_AWS_4WS = 0x61
-uint8 CHASSIS_TYPE_AWS_6WS = 0x62
-uint8 CHASSIS_TYPE_AWS_8WS = 0x63
+uint8 CHASSIS_TYPE_AWS_4WS = 97                  # 0x61
+uint8 CHASSIS_TYPE_AWS_6WS = 98                  # 0x62
+uint8 CHASSIS_TYPE_AWS_8WS = 99                  # 0x63
 
 uint8 comm_state                    # 单位：无，CAN 通讯状态，见 COMM_STATE_* 常量
 uint8 fail_reason                   # 单位：无，通讯失败原因，见 FAIL_REASON_* 常量
