@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
-project(masc_chassis_ros_driver VERSION 0.1.0 LANGUAGES CXX)
+project(masc_chassis_ros_driver VERSION 1.0.0 LANGUAGES CXX)
+
+find_package(Threads REQUIRED)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -114,7 +116,7 @@ if(MASC_CHASSIS_USE_ROS2)
 else()
     target_include_directories(masc_chassis_ros_driver_node PRIVATE ${catkin_INCLUDE_DIRS})
     add_dependencies(masc_chassis_ros_driver_node ${catkin_EXPORTED_TARGETS})
-    target_link_libraries(masc_chassis_ros_driver_node ${catkin_LIBRARIES})
+    target_link_libraries(masc_chassis_ros_driver_node ${catkin_LIBRARIES} Threads::Threads)
 endif()
 
 if(MASC_CHASSIS_USE_ROS2)

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <boost/function.hpp>
 #include <ros/ros.h>
 #include <string>
 
@@ -33,7 +34,8 @@ public:
     ros::Subscriber CreateSubscription(const std::string &topic, std::size_t queue_size,
                                        CallbackT callback) {
         auto resolved = ResolveName(topic);
-        auto wrapper = [callback](const typename MsgT::ConstPtr &msg) { callback(*msg); };
+        boost::function<void(const typename MsgT::ConstPtr &)> wrapper =
+            [callback](const typename MsgT::ConstPtr &msg) { callback(*msg); };
         return resolved.m_is_private
                    ? m_private_nh.subscribe<MsgT>(resolved.m_name,
                                                   static_cast<std::uint32_t>(queue_size), wrapper)
@@ -43,14 +45,18 @@ public:
 
     template <typename SrvT, typename CallbackT>
     ros::ServiceServer CreateService(const std::string &service, CallbackT callback) {
+        using Request = typename SrvT::Request;
+        using Response = typename SrvT::Response;
+
         auto resolved = ResolveName(service);
-        auto wrapper = [callback](typename SrvT::Request &request,
-                                  typename SrvT::Response &response) {
-            callback(request, response);
-            return true;
-        };
-        return resolved.m_is_private ? m_private_nh.advertiseService(resolved.m_name, wrapper)
-                                     : m_nh.advertiseService(resolved.m_name, wrapper);
+        boost::function<bool(Request &, Response &)> wrapper =
+            [callback](Request &request, Response &response) {
+                callback(request, response);
+                return true;
+            };
+        return resolved.m_is_private
+                   ? m_private_nh.advertiseService<Request, Response>(resolved.m_name, wrapper)
+                   : m_nh.advertiseService<Request, Response>(resolved.m_name, wrapper);
     }
 
     template <typename CallbackT>

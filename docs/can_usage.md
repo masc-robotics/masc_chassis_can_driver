@@ -1,9 +1,9 @@
 # MASC 底盘 CAN 使用说明
 
-本文说明如何在 Linux 上把 USB-CAN 设备配置成 MASC 底盘驱动可用的 SocketCAN 接口。
+本文说明如何在 Linux 上把 USB-CAN 设备配置成 MASC 底盘 CAN 软件可用的 SocketCAN 接口。
 
 `masc_chassis_can_sdk` 和 `masc_chassis_ros_driver` 只打开 Linux SocketCAN 接口，例如
-`can0`。SDK 不会自动执行 `ip link`、`slcand` 或设置 bitrate；启动 ROS 驱动前，需要先让
+`can0`。SDK 不会自动执行 `ip link`、`slcand` 或设置 bitrate；启动应用前，需要先让
 系统中存在一个已经 `UP` 的 CAN 网口。
 
 默认参数：
@@ -16,7 +16,7 @@ can:
 ```
 
 当前 MASC 底盘协议使用 classic CAN 2.0A、11-bit standard ID、DLC `0-8`。即使 USB-CAN
-硬件支持 CAN FD，运行本驱动时也按 classic CAN 配置。
+硬件支持 CAN FD，运行本软件时也按 classic CAN 配置。
 
 ## 准备工具
 
@@ -26,6 +26,8 @@ Ubuntu 上安装 `can-utils`：
 sudo apt update
 sudo apt install -y can-utils
 ```
+
+`candump`、`cansend` 等 CAN 测试命令由 `can-utils` 提供。
 
 常用检查命令：
 
@@ -133,9 +135,9 @@ ip -details link show can0
 ```
 
 `restart-ms 100` 会让 Linux CAN 控制器在 bus-off 后尝试自动恢复。SDK 仍只记录 transport
-错误；ROS 驱动是否重连由 `can.auto_reconnect` 和 `can.reconnect_period_ms` 控制。
+错误，是否重连由上层应用决定。
 
-## 启动 ROS 驱动前验证
+## CAN 总线验证
 
 确认 `can0` 已经存在并处于 `UP`：
 
@@ -155,96 +157,18 @@ candump -tz can0
 candump -tz can0,205:7FF
 ```
 
-驱动 `Connect()` 会等待 `system_version_feedback (0x205)`，并检查协议版本是否为 V10
-也就是 `0x0A`。如果 `candump` 能看到底盘反馈，ROS 驱动仍连不上，优先检查
-`can.expected_protocol_version` 和底盘固件版本。
+SDK `Connect()` 会等待 `system_version_feedback (0x205)`，并检查协议版本是否为 V10
+也就是 `0x0A`。如果 `candump` 能看到底盘反馈，但上层应用仍连不上，优先检查
+CAN 接口名、期望协议版本和底盘固件版本。
 
 不要在真实底盘总线上随意 `cansend` 未确认含义的 CAN ID。需要测试发送能力时，建议在隔离
 测试总线或假负载上进行。
 
-## 启动 MASC 底盘 ROS2 驱动
-
-使用默认 `can0`：
-
-```bash
-source /opt/ros/humble/setup.bash
-source /home/robot/workspaces/lingao_ws/install/setup.bash
-
-ros2 launch masc_chassis_ros_driver masc_chassis_ros_driver.launch.py
-```
-
-如果 CAN 接口不是 `can0`，复制默认参数文件后修改 `can.interface_name`：
-
-```bash
-cp /home/robot/workspaces/lingao_ws/src/masc_chassis_ros_driver/masc_chassis_ros_driver/config/ros2/driver_params.yaml \
-  /tmp/masc_chassis_driver_params.yaml
-```
-
-编辑 `/tmp/masc_chassis_driver_params.yaml`：
-
-```yaml
-/**:
-  ros__parameters:
-    can:
-      interface_name: can1
-      bitrate: 500000
-      expected_protocol_version: 10
-```
-
-然后指定参数文件启动：
-
-```bash
-ros2 launch masc_chassis_ros_driver masc_chassis_ros_driver.launch.py \
-  driver_params:=/tmp/masc_chassis_driver_params.yaml
-```
-
-查看通讯状态：
-
-```bash
-ros2 topic echo /masc_chassis/comm_status
-ros2 topic echo /masc_chassis/can_frame_stats
-```
-
-## 启动 MASC 底盘 ROS1 驱动
-
-使用默认 `can0`：
-
-```bash
-source /opt/ros/noetic/setup.bash
-source /path/to/catkin_ws/devel/setup.bash
-
-roslaunch masc_chassis_ros_driver masc_chassis_ros_driver_ros1.launch
-```
-
-如果 CAN 接口不是 `can0`，复制并修改 ROS1 参数文件：
-
-```bash
-cp /home/robot/workspaces/lingao_ws/src/masc_chassis_ros_driver/masc_chassis_ros_driver/config/ros1/driver_params.yaml \
-  /tmp/masc_chassis_driver_params_ros1.yaml
-```
-
-编辑：
-
-```yaml
-can:
-  interface_name: can1
-  bitrate: 500000
-  expected_protocol_version: 10
-```
-
-指定参数文件启动：
-
-```bash
-roslaunch masc_chassis_ros_driver masc_chassis_ros_driver_ros1.launch \
-  driver_params:=/tmp/masc_chassis_driver_params_ros1.yaml
-```
+完成 CAN 总线验证后，应用层使用说明见仓库根目录 `README.md`。
 
 ## 自启动配置
 
-开机自启动建议分两层配置：
-
-1. CAN 接口自启动：开机后先把 USB-CAN 配置成 `can0`。
-2. ROS 驱动自启动：可选，等 `can0` 准备好后再启动 `masc_chassis_ros_driver`。
+本节只说明 CAN 接口自启动。上层应用自启动请在确认 `can0` 准备好后另行配置。
 
 下面的配置以 `can0`、`500000` bitrate 为例。原生 CAN 网口可以优先用
 `systemd-networkd` 按普通网络接口方式管理；CANable/SLCAN 串口模式需要先用 `slcand`
@@ -289,7 +213,7 @@ candump can0
 
 `ip -details link show can0` 中应能看到 `state ERROR-ACTIVE` 或正常 CAN 状态、
 `bitrate 500000`、`restart-ms 100`。如果 CAN 接口不是 `can0`，把 `[Match]` 中的
-`Name=can0` 改成实际接口名，并同步修改 ROS 参数文件里的 `can.interface_name`。
+`Name=can0` 改成实际接口名，并同步修改上层应用里的 CAN 接口名配置。
 
 SLCAN 模式下系统启动时通常只有 `/dev/ttyACM0`，还没有 `can0`，因此不能只靠
 `systemd-networkd` 生成接口，需要使用下面的 `slcand` service。
@@ -407,7 +331,7 @@ candump can0
 如果命令没有输出，按后面的“`candump` 没有任何帧”排查。
 
 如果系统里原生 CAN 网口不是 `can0`，把 service 中所有 `can0` 改成实际接口名，并同步修改
-ROS 参数文件里的 `can.interface_name`。
+上层应用里的 CAN 接口名配置。
 
 ## 常见问题
 
@@ -416,9 +340,9 @@ ROS 参数文件里的 `can.interface_name`。
 这是 CANable/CANable 2.0 的 SLCAN 模式正常现象。执行 `slcand` 后才会生成 SocketCAN
 接口。Candlelight/gs_usb 模式才会插上后直接生成 `can0`。
 
-### `ioctl(SIOCGIFINDEX) failed` 或驱动提示找不到接口
+### `ioctl(SIOCGIFINDEX) failed` 或应用提示找不到接口
 
-ROS 驱动打开的是 `can.interface_name` 对应的 SocketCAN 网口。先用下面命令确认接口存在：
+应用打开的是配置项中指定的 SocketCAN 网口。先用下面命令确认接口存在：
 
 ```bash
 ip link show type can
@@ -446,15 +370,15 @@ SLCAN 模式下需要重启 `slcand` 才能改变 bitrate。
 * 终端电阻是否正确。
 * `ip -details -statistics link show can0` 是否出现 `bus-off`、`error-passive` 或错误计数增长。
 
-### ROS 驱动已启动但一直未连接
+### 应用已启动但一直未连接
 
 先确认 `candump -tz can0,205:7FF` 能看到 `system_version_feedback (0x205)`。如果能看到帧，
 再检查：
 
-* `can.interface_name` 是否是当前 CAN 网口名。
-* `can.expected_protocol_version` 是否和底盘固件一致，默认 V10 为 `10`。
-* `/masc_chassis/comm_status` 中的 `fail_reason`。
-* `/masc_chassis/can_frame_stats` 中对应 CAN ID 的接收频率和解析错误计数。
+* 应用配置的 CAN 接口名是否是当前 CAN 网口名。
+* 期望协议版本是否和底盘固件一致，默认 V10 为 `10`。
+* SDK 或上层应用记录的连接失败原因。
+* CAN ID `0x205` 的 DLC 和 payload 是否符合当前协议。
 
 ## 参考
 

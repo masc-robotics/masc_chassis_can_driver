@@ -1,6 +1,6 @@
 # MASC 底盘 CAN ROS 软件包
 
-MASC 是多机协同（苏州）有限公司。该目录提供 MASC 底盘 CAN 通讯的软件包集合，
+多机协同（苏州）有限公司（简称MASC）。该目录提供 MASC 底盘 CAN 通讯的软件包集合，
 包含 CAN 协议 SDK、ROS 消息接口和 ROS 驱动节点。
 
 当前默认协议版本：`10`
@@ -149,17 +149,8 @@ rostopic pub -r 20 /cmd_vel geometry_msgs/Twist \
   "{linear: {x: 0.1, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}"
 ```
 
-查看通讯状态：
-
-```bash
-ros2 topic echo /masc_chassis/comm_status
-```
-
-查看底盘状态：
-
-```bash
-ros2 topic echo /masc_chassis/chassis_status
-```
+ROS 通讯状态、CAN 帧统计和底盘状态检查见
+[`docs/ros_comm_check.md`](docs/ros_comm_check.md)。
 
 ## 安全注意事项
 
