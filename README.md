@@ -61,11 +61,17 @@ ROS2 版本设置，例如 `export ROS_DISTRO=<your_ros2_distro>`。
       ros-$ROS_DISTRO-tf2-ros
     ```
 
-2. 将 `masc_chassis_can_sdk`、`masc_chassis_msgs`、`masc_chassis_ros_driver` 放在同一个
-   colcon 工作区的 `src` 目录下，然后编译。
+2. 创建工作区并获取驱动源码。
 
     ```bash
     mkdir -p ~/masc_ros_ws/src
+    cd ~/masc_ros_ws/src
+    git clone https://github.com/masc-robotics/masc_chassis_can_driver.git masc_chassis_can_driver
+    ```
+
+3. 编译 MASC 底盘 CAN 软件包。
+
+    ```bash
     cd ~/masc_ros_ws
     source /opt/ros/$ROS_DISTRO/setup.bash
     colcon build --base-paths src --packages-select \
@@ -75,7 +81,7 @@ ROS2 版本设置，例如 `export ROS_DISTRO=<your_ros2_distro>`。
     source install/setup.bash
     ```
 
-3. 工作空间环境 source，可按需要写入 `~/.bashrc`。
+4. 工作空间环境 source，可按需要写入 `~/.bashrc`。
 
     ```bash
     source ~/masc_ros_ws/install/setup.bash
@@ -86,11 +92,12 @@ ROS2 版本设置，例如 `export ROS_DISTRO=<your_ros2_distro>`。
 以下命令使用 `$ROS_DISTRO` 表示本机 ROS1 发行版。如果当前终端未设置该变量，请先按实际
 ROS1 版本设置，例如 `export ROS_DISTRO=<your_ros1_distro>`。
 
-将 `masc_chassis_can_sdk`、`masc_chassis_msgs`、`masc_chassis_ros_driver` 放在同一个
-catkin 工作区的 `src` 目录下，然后编译：
+创建工作区、获取驱动源码并编译：
 
 ```bash
 mkdir -p ~/catkin_ws/src
+cd ~/catkin_ws/src
+git clone https://github.com/masc-robotics/masc_chassis_can_driver.git masc_chassis_can_driver
 cd ~/catkin_ws
 source /opt/ros/$ROS_DISTRO/setup.bash
 catkin_make --pkg masc_chassis_can_sdk masc_chassis_msgs masc_chassis_ros_driver

@@ -45,6 +45,65 @@ ip -details link show type can
 * 总线两端各一个 `120 ohm` 终端电阻；不要在总线上重复打开过多终端。
 * bitrate 必须和底盘固件一致，本仓库默认使用 `500000`。
 
+## 快速配置脚本
+
+仓库提供临时快速配置脚本：
+
+```bash
+cd ~/masc_ros_ws/src/masc_chassis_can_driver
+# ROS1 工作区通常为：cd ~/catkin_ws/src/masc_chassis_can_driver
+sudo ./scripts/setup_can.sh auto
+```
+
+`auto` 会优先使用系统中已经存在的原生 SocketCAN 网口，例如 `can0`。如果当前没有 CAN 网口，
+脚本会查找 `/dev/serial/by-id/`、`/dev/ttyACM*`、`/dev/ttyUSB*` 中的 SLCAN 串口候选。
+只有候选唯一时才会自动选择；如果发现多个候选，脚本会打印列表并要求手动指定，避免误配置
+客户电脑上的其他串口设备。
+
+常用命令：
+
+```bash
+# 自动识别并配置，默认 can0 / 500000
+sudo ./scripts/setup_can.sh auto
+
+# 原生 SocketCAN，例如 gs_usb、Candlelight、板载 CAN
+sudo ./scripts/setup_can.sh socketcan --iface can0 --bitrate 500000
+
+# CANable / SLCAN 串口模式
+sudo ./scripts/setup_can.sh slcan --device /dev/ttyACM0 --iface can0 --bitrate 500000
+
+# 推荐使用稳定 by-id 路径
+sudo ./scripts/setup_can.sh slcan \
+  --device /dev/serial/by-id/usb-Openlight_Labs_CANable2_...-if00 \
+  --iface can0 \
+  --bitrate 500000
+
+# 查看 CAN 接口状态
+./scripts/setup_can.sh status --iface can0
+
+# 监听 system_version_feedback (0x205)
+./scripts/setup_can.sh test --iface can0
+
+# 拉下接口，并停止匹配 can0 的 slcand 进程
+sudo ./scripts/setup_can.sh down --iface can0
+```
+
+脚本配置完成后会默认执行一次 `candump -tz can0,205:7FF` 检查。如果底盘未上电或总线没有
+数据，脚本会提示没有收到 `0x205`，但这不一定表示 CAN 网口配置失败。只想配置接口、不等待
+底盘反馈时可以加 `--skip-test`：
+
+```bash
+sudo ./scripts/setup_can.sh auto --skip-test
+```
+
+部分 USB-CAN 设备不支持 `restart-ms`，例如某些 `gs_usb` 设备可能提示
+`Device doesn't support restart from Bus Off`。脚本会自动降级为只设置 bitrate；只要
+`ip -details link show can0` 中能看到 `state ERROR-ACTIVE`、`bitrate 500000`，并且 RX
+计数增加，说明 CAN 网口已经正常工作。
+
+快速脚本只用于当前会话配置和现场排查，不负责开机自启动。需要开机自动创建 `can0` 时，优先
+使用后面的 `can_service.sh` 自启动安装脚本。
+
 ## 路径一：CANable / CANable 2.0 的 SLCAN 模式
 
 CANable 2.0 默认常见表现是 CDC ACM 串口设备。插入后 `dmesg` 类似：
@@ -170,7 +229,70 @@ CAN 接口名、期望协议版本和底盘固件版本。
 
 本节只说明 CAN 接口自启动。上层应用自启动请在确认 `can0` 准备好后另行配置。
 
-下面的配置以 `can0`、`500000` bitrate 为例。原生 CAN 网口可以优先用
+### 推荐：自启动安装脚本
+
+仓库提供自启动安装脚本：
+
+```bash
+cd ~/masc_ros_ws/src/masc_chassis_can_driver
+# ROS1 工作区通常为：cd ~/catkin_ws/src/masc_chassis_can_driver
+sudo ./scripts/can_service.sh install
+```
+
+`install` 不带模式时会自动识别并推荐配置方式：
+
+* 已存在原生 SocketCAN 网口时，推荐 `socketcan`。
+* 没有 CAN 网口但只有一个 SLCAN 串口候选时，推荐 `slcan`。
+* 多个 CAN 网口或多个串口候选时，不自动安装，要求指定 `--iface` 或 `--device`。
+
+脚本会写入：
+
+```text
+/etc/masc/can/can0.env
+/etc/systemd/system/masc-can-can0.service
+```
+
+安装前会打印推荐配置并要求确认。非交互部署可以加 `--yes`，只预览不写入系统可以加
+`--dry-run`：
+
+```bash
+# 自动推荐，打印配置并确认后安装
+sudo ./scripts/can_service.sh install
+
+# 非交互安装
+sudo ./scripts/can_service.sh install --yes
+
+# 只预览 env 和 service，不写入 /etc
+./scripts/can_service.sh install --dry-run
+
+# 显式安装原生 SocketCAN 自启动
+sudo ./scripts/can_service.sh install socketcan --iface can0 --bitrate 500000
+
+# 显式安装 CANable / SLCAN 自启动，推荐使用稳定 by-id 路径
+sudo ./scripts/can_service.sh install slcan \
+  --device /dev/serial/by-id/usb-Openlight_Labs_CANable2_...-if00 \
+  --iface can0 \
+  --bitrate 500000
+```
+
+管理命令：
+
+```bash
+sudo ./scripts/can_service.sh restart --iface can0
+sudo ./scripts/can_service.sh uninstall --iface can0
+./scripts/can_service.sh status --iface can0
+./scripts/can_service.sh show --iface can0
+```
+
+如果希望安装后立即检查底盘版本反馈帧，可以加 `--test`：
+
+```bash
+sudo ./scripts/can_service.sh install --test
+```
+
+### 高级：手动自启动配置
+
+下面的手动配置以 `can0`、`500000` bitrate 为例。原生 CAN 网口可以优先用
 `systemd-networkd` 按普通网络接口方式管理；CANable/SLCAN 串口模式需要先用 `slcand`
 创建 SocketCAN 网口。不要同时启用多个都会配置 `can0` 的方案。
 
