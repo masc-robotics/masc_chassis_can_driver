@@ -3,6 +3,22 @@ CHANGELOG
 
 All notable changes to this repository are documented in this file.
 
+1.0.1 (2026-07-11)
+------------------
+
+Changed:
+
+* Added ROS2 launch arguments for ``cmd_vel`` topic remapping, odometry topic
+  remapping, and ``command.stamped_control`` override.
+* Changed the default ROS2 odometry publish check rate to ``100 Hz``.
+* Improved chassis fault diagnostics. When ``chassis_state`` is fault, the ROS
+  driver now prints a throttled warning with ``chassis_fault``,
+  ``system_status_flags``, BMS health/SOC/voltage/current/max temperature, and
+  any drive or servo motor driver entries whose ``driver_fault`` is non-zero.
+* Made generated systemd CAN services tolerate failed ``modprobe`` calls for
+  CAN modules, which helps on systems where the modules are built into the
+  kernel or unavailable under the same name.
+
 1.0.0 (2026-05-21)
 ------------------
 

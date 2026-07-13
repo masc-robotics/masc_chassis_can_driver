@@ -38,7 +38,7 @@
       frame_id: imu_link
 
     publish_rate:
-      odom_hz: 50.0
+      odom_hz: 100.0
       chassis_status_hz: 10.0
       motor_hz: 50.0
       motor_status_hz: 10.0

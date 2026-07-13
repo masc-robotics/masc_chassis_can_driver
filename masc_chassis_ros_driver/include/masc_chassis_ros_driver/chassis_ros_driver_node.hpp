@@ -70,6 +70,7 @@ private:
     void SendAutoLockMotionModeRequest(const AutoLockUpdateResult &result);
     void PublishOdom();
     void PublishChassisStatus();
+    void LogChassisFaultIfNeeded(const rosmsg::ChassisStatus &msg);
     void PublishBmsStatus();
     void PublishCommStatus();
     void PublishDriveMotors();
@@ -182,6 +183,10 @@ private:
     std::vector<std::uint16_t> m_tracked_can_ids;
     std::uint64_t m_last_chassis_status_system_sequence = 0;
     std::uint64_t m_last_chassis_status_mode_sequence = 0;
+    bool m_chassis_fault_log_active = false;
+    std::uint32_t m_last_logged_chassis_fault = 0;
+    std::uint32_t m_last_logged_system_status_flags = 0;
+    RosTime m_last_chassis_fault_log_time;
     std::uint64_t m_last_bms_basic_sequence = 0;
     std::uint64_t m_last_bms_fault_sequence = 0;
     std::uint64_t m_last_drive_motors_published_sequence = 0;

@@ -102,6 +102,44 @@ const char *AutoLockActionName(AutoLockAction action) {
     }
 }
 
+template <typename CacheArrayT>
+void AppendDriverFaultGroup(const char *label, const CacheArrayT &cache_array,
+                            std::ostringstream *stream, bool *has_group) {
+    bool has_item = false;
+    std::ostringstream group;
+    group << label << "[";
+    for (const auto &cache : cache_array) {
+        if (!cache.m_valid || cache.m_data.m_driver_fault == 0u) {
+            continue;
+        }
+
+        if (has_item) {
+            group << ",";
+        }
+        group << cache.m_data.m_index << ":f=0x" << std::uppercase << std::hex << std::setw(8)
+              << std::setfill('0') << static_cast<unsigned int>(cache.m_data.m_driver_fault)
+              << std::dec << std::setfill(' ') << std::fixed << std::setprecision(1)
+              << " mt=" << cache.m_data.m_motor_temperature_deg_c << "C"
+              << " dt=" << cache.m_data.m_driver_temperature_deg_c << "C";
+        has_item = true;
+    }
+    if (!has_item) {
+        return;
+    }
+
+    *stream << (*has_group ? " " : " | Motor ") << group.str() << "]";
+    *has_group = true;
+}
+
+std::string BuildMotorDriverFaultLog(const PowerWheelDriverCache &power_wheel_drivers,
+                                     const ServoDriverCache &servo_drivers) {
+    std::ostringstream stream;
+    bool has_group = false;
+    AppendDriverFaultGroup("drv", power_wheel_drivers, &stream, &has_group);
+    AppendDriverFaultGroup("srv", servo_drivers, &stream, &has_group);
+    return stream.str();
+}
+
 template <typename CacheArrayT, typename ArrayMsgT, typename AddMessageT>
 void PublishIndexedFeedbackArray(const CacheArrayT &cache_array, std::uint64_t sequence,
                                  std::uint64_t *last_published_sequence,
@@ -519,9 +557,68 @@ void ChassisRosDriverNode::PublishChassisStatus() {
     if (mode.m_valid && !IsCacheStale(mode, m_system_feedback_timeout_ms)) {
         mode_value = mode.m_data;
     }
-    Publish(m_chassis_status_publisher, BuildChassisStatus(stamp, system_value, mode_value));
+    const auto msg = BuildChassisStatus(stamp, system_value, mode_value);
+    LogChassisFaultIfNeeded(msg);
+    Publish(m_chassis_status_publisher, msg);
     m_last_chassis_status_system_sequence = system.m_sequence;
     m_last_chassis_status_mode_sequence = mode.m_sequence;
+}
+
+void ChassisRosDriverNode::LogChassisFaultIfNeeded(const rosmsg::ChassisStatus &msg) {
+    static constexpr double kChangedFaultLogIntervalSec = 1.0;
+    static constexpr double kSameFaultLogIntervalSec = 10.0;
+
+    if (msg.chassis_state != rosmsg::ChassisStatus::CHASSIS_STATE_FAULT) {
+        m_chassis_fault_log_active = false;
+        return;
+    }
+
+    const auto now = Now(this);
+    const bool raw_value_changed =
+        !m_chassis_fault_log_active || msg.chassis_fault != m_last_logged_chassis_fault ||
+        msg.system_status_flags != m_last_logged_system_status_flags;
+    if (m_chassis_fault_log_active) {
+        const double elapsed_sec = SecondsBetween(m_last_chassis_fault_log_time, now);
+        const double log_interval_sec =
+            raw_value_changed ? kChangedFaultLogIntervalSec : kSameFaultLogIntervalSec;
+        if (elapsed_sec < log_interval_sec) {
+            return;
+        }
+    }
+
+    const auto basic = m_feedback_cache.GetBmsBasicFeedback();
+    const auto fault = m_feedback_cache.GetBmsFaultFeedback();
+    const bool basic_timeout = !basic.m_valid || IsCacheStale(basic, m_bms_feedback_timeout_ms);
+    const bool fault_timeout = !fault.m_valid || IsCacheStale(fault, m_bms_feedback_timeout_ms);
+    std::optional<masc_chassis_can_sdk::BmsBasicFeedback> basic_value;
+    std::optional<masc_chassis_can_sdk::BmsFaultFeedback> fault_value;
+    if (!basic_timeout) {
+        basic_value = basic.m_data;
+    }
+    if (!fault_timeout) {
+        fault_value = fault.m_data;
+    }
+    const auto bms_msg = BuildBmsStatus(now, basic_timeout, basic_value, fault_value);
+    const auto motor_fault_log =
+        BuildMotorDriverFaultLog(m_feedback_cache.GetPowerWheelDriverFeedback().m_cache,
+                                 m_feedback_cache.GetServoDriverFeedback().m_cache);
+
+    MCHASSIS_WARN(this,
+                  "Chassis FAULT fault=0x%08X sys=0x%08X | BMS health=%u soc=%u%% "
+                  "v=%.1fV i=%.1fA tmax=%.1fC%s",
+                  static_cast<unsigned int>(msg.chassis_fault),
+                  static_cast<unsigned int>(msg.system_status_flags),
+                  static_cast<unsigned int>(bms_msg.bms_health),
+                  static_cast<unsigned int>(bms_msg.bat_soc),
+                  bms_msg.bat_voltage,
+                  bms_msg.bat_current,
+                  bms_msg.bat_temp_max,
+                  motor_fault_log.c_str());
+
+    m_chassis_fault_log_active = true;
+    m_last_logged_chassis_fault = msg.chassis_fault;
+    m_last_logged_system_status_flags = msg.system_status_flags;
+    m_last_chassis_fault_log_time = now;
 }
 
 void ChassisRosDriverNode::PublishBmsStatus() {
